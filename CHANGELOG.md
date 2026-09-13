@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增项目级技能 `.agents/skills/asset-snapshot-import`：把「截图识别资产 → 读取本机账本 → 对比归类 → 生成导入 CSV → 预检干跑」的完整流程固化，含只读账本读取与 CSV 预检两个脚本，方便后续周期性更新资产负债表时重复使用。
+- Add the project-level skill `.agents/skills/asset-snapshot-import`: it captures the full pipeline of recognizing asset screenshots, reading the local ledger, comparing and mapping categories, generating an import CSV, and dry-running the preview — with two scripts for read-only ledger reads and CSV preview — so future balance sheet updates can repeat the flow.
+
 ## [0.6.0] - 2026-09-13
 
 ### Changed
