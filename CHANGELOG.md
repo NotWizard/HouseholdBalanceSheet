@@ -28,6 +28,11 @@
 - 显示品牌改为「家底儿 / HomeFolio」，更新导航、启动页、窗口、安装背景及文档；保留 bundle ID、账本目录、.app 文件名、更新资产命名和内部 HBS 标识。复用既有 UI 组件，补充右侧抽屉、焦点恢复和键盘边界；桌面 CSP 仅允许额外的本地 blob 图片预览。同步完整设计、交互原型与隔离账本验收证据，未发布变更仍保留在 Unreleased。
 - Rebrand visible surfaces to HomeFolio while retaining bundle ID, ledger paths, .app filename, update asset naming and HBS identifiers. Reuse existing UI components with a right drawer, focus restoration and keyboard boundaries; desktop CSP additionally permits only local blob image previews. Include delivery design, prototype and isolated-ledger acceptance evidence; changes remain Unreleased.
 
+### Fixed
+
+- 将导入授权绑定具体服务、协议/地址、模型、领域与成员范围；后台识别再次核对配置，避免默认服务或模型变化后沿用旧授权。连接验证期间配置变化不再错误标记新模型已验证；非标准上游 JSON 返回可见的受控错误，不抛未处理异常。
+- Bind import consent to provider identity, endpoint/protocol, model, domain and member scope, and recheck the configuration before recognition. Do not certify a changed configuration after an in-flight probe; turn malformed upstream JSON shapes into controlled errors.
+
 ## [0.6.0] - 2026-09-13
 
 ### Changed

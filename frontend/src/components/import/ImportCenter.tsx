@@ -43,6 +43,7 @@ import { invalidateAllHoldingDependentQueries } from '../../services/holdingRela
 import { triggerDownload } from '../../services/migration';
 import { formatError } from '../../utils/formatError';
 import type { CategoryNode } from '../../types';
+import { importConsentKey } from './importConsent';
 
 const actions: Record<string, string> = {
   insert: '新增',
@@ -88,7 +89,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   const [instructions, setInstructions] = useState('');
   const [aggregation, setAggregation] = useState('individual');
   const [retain, setRetain] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [consent, setConsent] = useState('');
   const [images, setImages] = useState<ImageSource[]>([]);
   const urls = useRef(new Set<string>());
   const [csv, setCSV] = useState<File | null>(null);
@@ -154,6 +155,8 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
     providers.data?.find((item) => item.is_default) ??
     providers.data?.[0];
   const chosenMembers = memberIds ?? members.data?.map((item) => item.id) ?? [];
+  const receiverKey = importConsentKey(provider, domain, chosenMembers);
+  const approved = !!receiverKey && consent === receiverKey;
   const acceptBatch = (next: ImportBatch) => {
     setBatch(next);
     setPage(0);
@@ -193,7 +196,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
     if (batch?.status === 'recognizing' || busy) return;
     setParams({ domain: next });
     setBatch(null);
-    setConsent(false);
+    setConsent('');
     setError('');
   }
   async function addImages(files: FileList | null) {
@@ -227,11 +230,11 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       next.push({ file, url });
     }
     setImages(next);
-    setConsent(false);
+    setConsent('');
     setError('');
   }
   async function startAI() {
-    if (!provider || !consent || !chosenMembers.length)
+    if (!provider || !approved || !chosenMembers.length)
       throw new Error('请确认AI配置、成员及发送授权');
     const form = new FormData();
     form.append('provider_id', provider.id);
@@ -511,7 +514,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                         value={provider?.id ?? ''}
                         onChange={(e) => {
                           setProviderId(e.target.value);
-                          setConsent(false);
+                          setConsent('');
                         }}
                         options={
                           providers.data?.map((item) => ({
@@ -577,7 +580,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                     (id) => id !== member.id,
                                   ),
                             );
-                            setConsent(false);
+                            setConsent('');
                           }}
                         />
                         {member.name}
@@ -632,7 +635,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                 setImages((old) =>
                                   old.filter((item) => item !== image),
                                 );
-                                setConsent(false);
+                                setConsent('');
                               }}
                             >
                               <X className="h-4 w-4" />
@@ -655,7 +658,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                       }
                       onChange={(e) => {
                         setInstructions(e.target.value);
-                        setConsent(false);
+                        setConsent('');
                       }}
                     />
                   </label>
@@ -692,8 +695,13 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                       <input
                         className="mt-1"
                         type="checkbox"
-                        checked={consent}
-                        onChange={(e) => setConsent(e.target.checked)}
+                        checked={approved}
+                        disabled={
+                          !provider || busy || batch?.status === 'recognizing'
+                        }
+                        onChange={(e) =>
+                          setConsent(e.target.checked ? receiverKey : '')
+                        }
                       />
                       我确认将以上图片和文案发送给{' '}
                       {provider?.name ?? '所选服务'}
@@ -706,7 +714,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                       busy ||
                       batch?.status === 'recognizing' ||
                       !provider ||
-                      !consent ||
+                      !approved ||
                       !chosenMembers.length ||
                       (!instructions.trim() && !images.length) ||
                       (!provider.image_verified && images.length > 0)
@@ -988,7 +996,8 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                               ...batch.records[row.index],
                                               ...(row.after ?? {}),
                                               // Editing an amount must not implicitly accept an AI-guessed ID.
-                                              existing_id: row.entity_id ?? null,
+                                              existing_id:
+                                                row.entity_id ?? null,
                                               ...(domain === 'cashflow'
                                                 ? {
                                                     status:

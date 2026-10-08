@@ -27,8 +27,8 @@ desktop/node_modules/.bin/electron desktop/tests/ai-key-vault.native-smoke.cjs
 
 本机 Node22 路径仅用于记录验证环境，不写入产品构建配置。CI已使用Node22 LTS。Python为本机3.14；CI的Python3.12本轮未远程运行。
 
-- 后端：148项通过（含迁移、汇率方向、目标占比保留、选择性提交、幂等、冲突/回滚、供应商协议、凭据绑定、超时和HTTP识别闭环）。
-- 前端：109项通过，TypeScript/Vite生产构建通过。
+- 后端：150项通过（含迁移、汇率方向、目标占比保留、选择性提交、幂等、冲突/回滚、供应商协议、凭据绑定、接收方配置检查、异常响应、超时和HTTP识别闭环）。
+- 前端：110项通过，TypeScript/Vite生产构建通过；导入授权随服务、模型、领域或成员范围变化失效。
 - 桌面：145项通过，TypeScript实际emit构建通过；CSP仅增加本地blob图像，不开放blob脚本。
 - 原生加密冒烟：Electron safeStorage 返回 `encrypted`，测试Key可解密、地址变化不可回读，文件不含测试Key明文。测试使用独立临时userData，不修改真实密钥。
 - PyInstaller arm64 构建及独立临时数据库启动成功；HTTP `/health`、现金流新端点可用。

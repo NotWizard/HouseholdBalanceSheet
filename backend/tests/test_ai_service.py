@@ -81,6 +81,15 @@ def test_slow_stream_has_an_elapsed_deadline():
             call_model(provider,"synthetic-secret","test",[],{},timeout_seconds=1)
 
 
+@pytest.mark.parametrize('body',[[],{'output':[1]}])
+def test_malformed_upstream_shape_is_a_controlled_error(body):
+    original=httpx.Client
+    provider=AIProvider(provider='custom',protocol='responses',base_url='http://127.0.0.1:1234/v1',model='test',allow_local_http=True)
+    with patch('app.services.ai_service.httpx.Client',side_effect=lambda **kwargs: original(**kwargs,transport=httpx.MockTransport(lambda request:httpx.Response(200,json=body)))):
+        with pytest.raises(AppError,match='结构化JSON'):
+            call_model(provider,'synthetic-key','test',[],{})
+
+
 def test_recognition_http_to_preview_and_atomic_commit(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     from app.main import app
@@ -107,6 +116,8 @@ def test_recognition_http_to_preview_and_atomic_commit(monkeypatch, tmp_path):
         session.commit()
     client=TestClient(app)
     provider=client.post('/api/v1/ai/providers',json=dict(name="测试服务",provider="custom",protocol="responses",base_url="http://127.0.0.1:1234/v1",model="test-model",allow_local_http=True,is_default=True)).json()['data']
+    stale=client.post('/api/v1/ai/recognitions',data={"provider_id":provider['id'],"domain":"cashflow","member_ids":json.dumps([member_id]),"observed_at":"2026-10-07","instructions":"test","expected_scope":"stale-scope","expected_model":provider['model']})
+    assert stale.status_code==409
     original=httpx.Client
     def handler(request):
         payload=json.loads(request.content)
@@ -126,7 +137,7 @@ def test_recognition_http_to_preview_and_atomic_commit(monkeypatch, tmp_path):
                 response=client.post(f"/api/v1/ai/providers/{provider['id']}/test",json={"image":True})
                 assert response.status_code==200 and response.json()['data']['provider']['image_verified']
             else:
-                response=client.post('/api/v1/ai/recognitions',data={"provider_id":provider['id'],"domain":"cashflow","member_ids":json.dumps([member_id]),"observed_at":"2026-10-07","instructions":"每月工资15000元"},files=[('files',('synthetic.png',make_test_image(),'image/png'))])
+                response=client.post('/api/v1/ai/recognitions',data={"provider_id":provider['id'],"domain":"cashflow","member_ids":json.dumps([member_id]),"observed_at":"2026-10-07","instructions":"每月工资15000元","expected_scope":provider['secret_scope'],"expected_model":provider['model']},files=[('files',('synthetic.png',make_test_image(),'image/png'))])
                 assert response.status_code==200,response.text
     batch_id=response.json()['data']['id']
     assert client.get('/api/v1/cashflows/items').json()['data']==[]

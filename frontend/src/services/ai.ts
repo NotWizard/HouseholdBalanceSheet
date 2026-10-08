@@ -86,6 +86,8 @@ export async function discoverAIModels(provider: AIProvider) {
   );
 }
 export async function recognizeAI(provider: AIProvider, form: FormData) {
+  form.set('expected_scope', provider.secret_scope);
+  form.set('expected_model', provider.model);
   await authorizeAI(provider);
   return postForm<ImportBatch>('/ai/recognitions', form);
 }

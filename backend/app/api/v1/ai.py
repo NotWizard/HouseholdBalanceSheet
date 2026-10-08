@@ -116,12 +116,16 @@ def authorize(provider_id: str, payload: SessionKeyPayload, request: Request, db
 @router.post("/providers/{provider_id}/test")
 def test_provider(provider_id: str, payload: ProviderTestPayload, db: Session = Depends(get_db)):
     row = scoped_provider(db, provider_id)
+    tested_config = (provider_scope(row),row.model)
     key = take_key(row)
     schema = {"type": "object", "additionalProperties": False, "properties": {"value": {"type": "integer"}}, "required": ["value"]}
     prompt = "Extract VALUE from this non-sensitive test image. Return only JSON matching the schema." if payload.image else "Return JSON {\"value\":314} matching the schema."
     result, usage = call_model(row, key, prompt, [("image/png", test_image())] if payload.image else [], schema, timeout_seconds=25)
     if result != {"value": 314}:
         raise AppError(4001, "连接可用，但图片/结构化输出验证失败")
+    db.refresh(row)
+    if (provider_scope(row),row.model) != tested_config:
+        raise AppError(4090, "测试期间配置发生变化，请重新验证")
     row.text_verified = True
     if payload.image:
         row.image_verified = True
@@ -162,7 +166,7 @@ def discover_models(provider_id: str, db: Session = Depends(get_db)):
             if identifier and len(identifier) <= 200 and key not in identifier:
                 models.append({"id": identifier, "input_modalities": [kind for kind in (value.get("input_modalities") or []) if kind in ("text", "image", "audio", "video")], "name": identifier})
         return ok(models)
-    except (httpx.RequestError, ValueError, KeyError, TypeError) as error:
+    except (httpx.RequestError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise AppError(4001, "无法读取模型列表，可继续手动填写模型ID") from error
 
 
@@ -245,9 +249,12 @@ def _recognize(batch_id: str, provider_data: dict, key: str, prompt: str, images
 
 @router.post("/recognitions")
 async def create_recognition(provider_id: str = Form(...), domain: str = Form(...), member_ids: str = Form(...),
+                             expected_scope: str = Form(...), expected_model: str = Form(...),
                              instructions: str = Form(""), observed_at: str = Form(...), aggregation: str = Form("individual"),
                              retain_images: bool = Form(False), files: list[UploadFile] = [], db: Session = Depends(get_db)):
     provider = scoped_provider(db, provider_id)
+    if provider_scope(provider) != expected_scope or provider.model != expected_model:
+        raise AppError(4090, "AI配置已变化，请刷新并重新确认资料发送授权")
     try:
         members = json.loads(member_ids)
         date.fromisoformat(observed_at)

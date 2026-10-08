@@ -164,6 +164,8 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
             if not isinstance(result, dict):
                 raise ValueError("expected object")
             usage = body.get("usage") or body.get("usageMetadata") or {}
+            if not isinstance(usage, dict):
+                usage = {}
             token_fields = ("input_tokens", "output_tokens", "total_tokens", "prompt_tokens", "completion_tokens", "promptTokenCount", "candidatesTokenCount", "totalTokenCount")
             return result, {field: value for field, value in usage.items() if field in token_fields and type(value) is int and value >= 0}
         except AppError:
@@ -172,7 +174,7 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
             if attempt == 0:
                 continue
             raise AppError(4001, "AI服务连接超时或网络不可用；账本未修改") from error
-        except (KeyError, IndexError, TypeError, ValueError) as error:
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
             raise AppError(4001, "模型未返回合法的结构化JSON，请更换支持结构化输出的模型") from error
     raise AppError(4001, "AI请求失败")
 
