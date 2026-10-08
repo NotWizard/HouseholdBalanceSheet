@@ -16,6 +16,7 @@ import { fetchHoldings } from '../services/holdings';
 import { fetchSettings } from '../services/settings';
 import { formatCurrency, formatPercent } from '../utils/format';
 import { SparklineTrend } from '../components/charts/SparklineTrend';
+import { CashflowOverview } from '../components/cashflow/CashflowOverview';
 
 function calcChangePct(current: number, previous: number | null): number | null {
   if (previous == null || previous === 0) {
@@ -123,7 +124,7 @@ export function OverviewPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="OVERVIEW"
-        title="家庭资产负债总览"
+        title="资产负债总览"
         description="一眼看清净资产、总资产、总负债的关键指标与近期趋势，发现异常即时跟进。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -133,6 +134,7 @@ export function OverviewPage() {
         }
       />
 
+      <CashflowOverview />
       {allNetworkError && !anyLoading ? (
         <Card className="border-amber-200 bg-amber-50/50">
           <CardContent className="flex items-start gap-2 p-4 text-sm text-amber-700">

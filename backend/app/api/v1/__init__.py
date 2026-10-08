@@ -10,6 +10,9 @@ from app.api.v1.members import router as members_router
 from app.api.v1.migration import router as migration_router
 from app.api.v1.settings import router as settings_router
 from app.api.v1.snapshots import router as snapshots_router
+from app.api.v1.cashflows import router as cashflows_router
+from app.api.v1.import_batches import router as import_batches_router
+from app.api.v1.ai import router as ai_router
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(verify_api_token)])
 router.include_router(members_router, prefix="/members", tags=["members"])
@@ -22,3 +25,6 @@ router.include_router(snapshots_router, prefix="/snapshots", tags=["snapshots"])
 router.include_router(analytics_router, prefix="/analytics", tags=["analytics"])
 
 router.include_router(migration_router, prefix="/migration", tags=["migration"])
+router.include_router(cashflows_router, prefix="/cashflows", tags=["cashflows"])
+router.include_router(import_batches_router, prefix="/imports/batches", tags=["import-batches"])
+router.include_router(ai_router, prefix="/ai", tags=["ai"])

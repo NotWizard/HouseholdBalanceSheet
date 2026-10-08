@@ -29,7 +29,7 @@ export type UpdateListener = (state: unknown) => void;
 export type DesktopBridgeDeps = {
   argv: string[];
   fetchImpl: typeof fetch;
-  invokeIpc: (channel: string) => Promise<unknown>;
+  invokeIpc: (channel: string, ...args: unknown[]) => Promise<unknown>;
   getRuntimeToken: () => Promise<unknown>;
   subscribeToUpdateState: (listener: UpdateListener) => (() => void);
 };
@@ -142,6 +142,12 @@ export function createDesktopBridge(deps: DesktopBridgeDeps) {
 
   return {
     isDesktop: true,
+    ai: {
+      saveKey: (id: string, key: string) => deps.invokeIpc('hbs:ai:key', 'save', id, key),
+      keyStatus: (id: string) => deps.invokeIpc('hbs:ai:key', 'status', id),
+      removeKey: (id: string) => deps.invokeIpc('hbs:ai:key', 'remove', id),
+      authorize: (id: string) => deps.invokeIpc('hbs:ai:key', 'authorize', id),
+    },
     api: {
       json: {
         get: (path: string) =>

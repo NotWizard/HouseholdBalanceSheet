@@ -122,6 +122,12 @@ const getApiToken = (): Promise<string | undefined> => {
 };
 
 contextBridge.exposeInMainWorld('__HBS_DESKTOP__', {
+  ai: {
+    saveKey: (id: string, key: string) => ipcRenderer.invoke('hbs:ai:key', 'save', id, key),
+    keyStatus: (id: string) => ipcRenderer.invoke('hbs:ai:key', 'status', id),
+    removeKey: (id: string) => ipcRenderer.invoke('hbs:ai:key', 'remove', id),
+    authorize: (id: string) => ipcRenderer.invoke('hbs:ai:key', 'authorize', id),
+  },
   isDesktop: true,
   api: {
     json: {

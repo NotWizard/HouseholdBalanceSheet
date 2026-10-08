@@ -9,6 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, BinaryIO
+from uuid import UUID, uuid4
 
 from sqlalchemy import delete
 from sqlalchemy import select
@@ -33,24 +34,34 @@ from app.models.member import Member
 from app.models.settings import SettingsModel
 from app.models.snapshot_daily import SnapshotDaily
 from app.models.snapshot_event import SnapshotEvent
+from app.models.cashflow import CashflowCategory, CashflowItem
+from app.models.ai_import import AIProvider, ImportBatch, ImportChange
+from app.schemas.cashflow import CashflowPayload
+from app.schemas.ai import ProviderPayload
+from app.services.cashflow_service import serialize_item
+from app.services.ai_service import validate_url
 from app.services.common import get_default_family
 from app.services.settings_service import DEFAULT_FX_PROVIDER
 
 PACKAGE_TYPE = "ham_migration"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DOMAIN_SPECS = [
     ("family", "family.json", "json"),
     ("settings", "settings.json", "json"),
     ("members", "members.json", "json"),
     ("holdings", "holdings.ndjson", "ndjson"),
     ("daily_snapshots", "daily_snapshots.ndjson", "ndjson"),
+    ("cashflow_categories", "cashflow_categories.json", "json"),
+    ("cashflow_items", "cashflow_items.ndjson", "ndjson"),
+    ("import_audit", "import_audit.ndjson", "ndjson"),
+    ("ai_settings", "ai_settings.json", "json"),
 ]
 NDJSON_DOMAINS = {"holdings", "daily_snapshots"}
 
 
 class MigrationService:
     @staticmethod
-    def export_package(session: Session) -> tuple[str, str, str]:
+    def export_package(session: Session, include_ai_settings: bool = False) -> tuple[str, str, str]:
         family = get_default_family(session)
         settings = session.scalar(
             select(SettingsModel).where(SettingsModel.family_id == family.id).limit(1)
@@ -208,6 +219,27 @@ class MigrationService:
                     "checksum": _file_checksum(file_paths["daily_snapshots.ndjson"]),
                 },
             }
+
+            extra_data = {
+                "cashflow_categories": [{"id": row.id, "direction": row.direction, "name": row.name, "active": row.active}
+                                        for row in session.scalars(select(CashflowCategory).where(CashflowCategory.family_id == family.id))],
+                "cashflow_items": (serialize_item(row) for row in session.scalars(select(CashflowItem).where(CashflowItem.family_id == family.id))),
+                "ai_settings": [{key: getattr(row, key) for key in ProviderPayload.model_fields}
+                                for row in session.scalars(select(AIProvider).where(AIProvider.family_id == family.id))] if include_ai_settings else [],
+                "import_audit": ({"batch": {key: getattr(row, key) for key in ("id", "domain", "source", "status", "filename", "revision", "records", "preview", "result", "error", "idempotency_key", "created_at", "updated_at")},
+                                  "changes": [{"domain": change.domain, "entity_id": change.entity_id, "before": change.before, "after": change.after, "evidence": change.evidence}
+                                              for change in session.scalars(select(ImportChange).where(ImportChange.batch_id == row.id))]}
+                                 for row in session.scalars(select(ImportBatch).where(ImportBatch.family_id == family.id))),
+            }
+            for domain_name, file_name, file_format in DOMAIN_SPECS[5:]:
+                path = export_dir / file_name
+                file_paths[file_name] = path
+                if file_format == "json":
+                    _write_json_file(path, extra_data[domain_name])
+                    count = len(extra_data[domain_name])
+                else:
+                    count = _write_ndjson_file(path, extra_data[domain_name])
+                domain_metadata[domain_name] = {"file": file_name, "format": file_format, "row_count": count, "checksum": _file_checksum(path)}
 
             manifest = {
                 "package_type": PACKAGE_TYPE,
@@ -372,7 +404,7 @@ def _load_package(archive_path: Path, filename: str) -> dict[str, Any]:
             manifest = _json_loads(manifest_bytes)
             if manifest.get("package_type") != PACKAGE_TYPE:
                 raise AppError(4002, "迁移包类型不受支持")
-            if manifest.get("schema_version") != SCHEMA_VERSION:
+            if manifest.get("schema_version") not in (1, SCHEMA_VERSION):
                 raise AppError(4002, "迁移包版本不受支持")
 
             domain_entries = {domain["name"]: domain for domain in manifest.get("domains", [])}
@@ -383,6 +415,9 @@ def _load_package(archive_path: Path, filename: str) -> dict[str, Any]:
             }
 
             for domain_name, file_name, expected_format in DOMAIN_SPECS:
+                if manifest["schema_version"] == 1 and domain_name in {"cashflow_categories", "cashflow_items", "import_audit", "ai_settings"}:
+                    package[domain_name] = []
+                    continue
                 if file_name not in names:
                     raise AppError(4002, f"迁移包缺少文件: {file_name}")
                 domain = domain_entries.get(domain_name)
@@ -443,6 +478,65 @@ def _validate_package(session: Session, package: dict[str, Any]) -> None:
         _parse_datetime(member.get("updated_at"))
 
     holding_ids: set[int] = set()
+    cashflow_categories = {int(row["id"]): row for row in package.get("cashflow_categories", [])}
+    if len(cashflow_categories) != len(package.get("cashflow_categories", [])):
+        raise AppError(4002, "收支分类ID重复")
+    names = set()
+    for category in cashflow_categories.values():
+        key = (category.get("direction"), str(category.get("name", "")).strip())
+        if key[0] not in ("income", "expense") or not key[1] or key in names:
+            raise AppError(4002, "收支分类名称/方向不合法或重复")
+        names.add(key)
+    if package["manifest"]["schema_version"] == 2:
+        cashflow_ids = set()
+        for row in _iter_ndjson_records(Path(package["archive_path"]), "cashflow_items.ndjson"):
+            try:
+                payload = CashflowPayload.model_validate({key: value for key, value in row.items() if key in CashflowPayload.model_fields})
+                if payload.member_id not in member_ids or payload.category_id not in cashflow_categories:
+                    raise ValueError("收支条目引用不存在的成员或分类")
+                if cashflow_categories[payload.category_id]["direction"] != payload.direction or int(row["id"]) in cashflow_ids:
+                    raise ValueError("收支方向不匹配或ID重复")
+                cashflow_ids.add(int(row["id"]))
+            except (ValueError, KeyError, TypeError) as error:
+                raise AppError(4002, "迁移包收支项目校验失败") from error
+        for config in package.get("ai_settings", []):
+            try:
+                payload = ProviderPayload.model_validate(config)
+                validate_url(payload.base_url, payload.allow_local_http)
+                native = {"gemini":"gemini","anthropic":"anthropic"}.get(payload.provider)
+                if (native and payload.protocol != native) or (not native and payload.protocol not in ("responses","chat")):
+                    raise ValueError("provider protocol")
+            except (ValueError, AppError) as error:
+                raise AppError(4002, "迁移包AI配置校验失败") from error
+        audit_ids = set()
+        for audit in _iter_ndjson_records(Path(package["archive_path"]), "import_audit.ndjson"):
+            try:
+                batch = audit["batch"]
+                identifier = str(UUID(batch["id"]))
+                if identifier in audit_ids or batch["domain"] not in ("assets", "cashflow") or batch["source"] not in ("ai", "csv", "manual"):
+                    raise ValueError("audit")
+                if not isinstance(batch["records"], list) or len(batch["records"]) > 5000 or not all(isinstance(row,dict) for row in batch["records"]) or not isinstance(audit["changes"], list):
+                    raise ValueError("audit")
+                if type(batch.get("revision",1)) is not int or batch.get("revision",1) < 1 or batch.get("status","committed") not in ("draft","previewed","committed","recognizing","committing","failed","interrupted","cancelled"):
+                    raise ValueError("audit status")
+                result = batch.get("result") or {}
+                if not isinstance(result,dict) or not isinstance(result.get("sources",[]),list) or not all(isinstance(source,dict) for source in result.get("sources",[])):
+                    raise ValueError("audit result")
+                preview = batch.get("preview")
+                if preview is not None:
+                    if not isinstance(preview,dict) or not isinstance(preview.get("rows"),list):
+                        raise ValueError("audit preview")
+                    for row in preview["rows"]:
+                        if not isinstance(row,dict) or type(row.get("index")) is not int or not 0 <= row["index"] < len(batch["records"]) or row.get("action") not in ("insert","update","unchanged","needs_confirmation","error"):
+                            raise ValueError("audit preview row")
+                        if not isinstance(row.get("evidence"),dict) or not isinstance(row.get("candidates"),list) or not isinstance(row.get("name"),str):
+                            raise ValueError("audit preview fields")
+                for change in audit["changes"]:
+                    if not isinstance(change,dict) or change.get("domain") != batch["domain"] or type(change.get("entity_id")) is not int or change["entity_id"] <= 0 or not isinstance(change.get("after"),dict) or not isinstance(change.get("evidence",{}),dict):
+                        raise ValueError("audit change")
+                audit_ids.add(identifier)
+            except (ValueError, KeyError, TypeError) as error:
+                raise AppError(4002, "迁移包导入审计校验失败") from error
     resolve_category_path = _build_category_path_resolver(session)
     for row in _iter_ndjson_records(Path(package["archive_path"]), "holdings.ndjson"):
         holding_id = int(row["id"])
@@ -563,6 +657,7 @@ def _restore_package(session: Session, package: dict[str, Any]) -> dict[str, Any
     family.name = str(family_payload["name"]).strip()
     family.created_at = _parse_datetime(family_payload.get("created_at")) or family.created_at
     family.updated_at = _parse_datetime(family_payload.get("updated_at")) or family.updated_at
+    family.ledger_instance_uuid = str(uuid4())
     session.flush()
 
     # 导出包不含 snapshot_event / import_log 两个域，恢复时必须一并清掉：
@@ -572,9 +667,19 @@ def _restore_package(session: Session, package: dict[str, Any]) -> dict[str, Any
     session.execute(delete(SnapshotDaily).where(SnapshotDaily.family_id == family.id))
     session.execute(delete(SnapshotEvent).where(SnapshotEvent.family_id == family.id))
     session.execute(delete(ImportLog).where(ImportLog.family_id == family.id))
+    batch_ids = select(ImportBatch.id).where(ImportBatch.family_id == family.id)
+    session.execute(delete(ImportChange).where(ImportChange.batch_id.in_(batch_ids)))
+    session.execute(delete(ImportBatch).where(ImportBatch.family_id == family.id))
+    session.execute(delete(CashflowItem).where(CashflowItem.family_id == family.id))
+    session.execute(delete(CashflowCategory).where(CashflowCategory.family_id == family.id))
     session.execute(delete(HoldingItem).where(HoldingItem.family_id == family.id))
     session.execute(delete(Member).where(Member.family_id == family.id))
     session.execute(delete(SettingsModel).where(SettingsModel.family_id == family.id))
+    session.flush()
+
+    for category in package.get("cashflow_categories", []):
+        session.add(CashflowCategory(id=int(category["id"]), family_id=family.id, direction=category["direction"],
+                                     name=str(category["name"]).strip(), active=bool(category.get("active", True))))
     session.flush()
 
     settings_payload = package["settings"]
@@ -661,12 +766,43 @@ def _restore_package(session: Session, package: dict[str, Any]) -> dict[str, Any
         )
         snapshots_count += 1
 
+    cashflow_count = 0
+    if package["manifest"]["schema_version"] == 2:
+        for item in _iter_ndjson_records(archive_path, "cashflow_items.ndjson"):
+            payload = CashflowPayload.model_validate({key: value for key, value in item.items() if key in CashflowPayload.model_fields})
+            session.add(CashflowItem(id=int(item["id"]), family_id=family.id, **payload.model_dump(), source=str(item.get("source") or "manual")))
+            cashflow_count += 1
+        for audit in _iter_ndjson_records(archive_path, "import_audit.ndjson"):
+            data = audit["batch"]
+            result = data.get("result") or {}
+            for source in result.get("sources", []):
+                source["retained"] = False
+            row = ImportBatch(id=data["id"], family_id=family.id, domain=data["domain"], source=data["source"], filename=data.get("filename", ""),
+                              revision=int(data.get("revision", 1)), status="committed" if data.get("status", "committed") == "committed" else "draft" if data.get("status") in ("draft", "previewed") else "interrupted", records=data["records"],
+                              preview=data.get("preview") if data.get("status", "committed") == "committed" else None,
+                              result=result, error=data.get("error"), idempotency_key=data.get("idempotency_key"))
+            row.created_at = _parse_datetime(data.get("created_at")) or utc_now_naive()
+            row.updated_at = _parse_datetime(data.get("updated_at")) or utc_now_naive()
+            session.add(row)
+            session.flush()
+            for change in audit["changes"]:
+                session.add(ImportChange(batch_id=row.id, domain=change["domain"], entity_id=int(change["entity_id"]),
+                                         before=change.get("before"), after=change["after"], evidence=change.get("evidence") or {}))
+        for config in package.get("ai_settings", []):
+            payload = ProviderPayload.model_validate(config).model_dump()
+            payload["is_default"] = False
+            payload["name"] = ("迁移 · " + payload["name"])[:100]
+            session.add(AIProvider(id=str(uuid4()), family_id=family.id, **payload, text_verified=False, image_verified=False))
+    else:
+        from app.services.cashflow_service import CashflowService
+        CashflowService.seed_categories(session)
     session.flush()
     return {
         "family_name": family.name,
         "members_count": len(members),
         "holdings_count": holdings_count,
         "daily_snapshots_count": snapshots_count,
+        "cashflow_items_count": cashflow_count,
     }
 
 

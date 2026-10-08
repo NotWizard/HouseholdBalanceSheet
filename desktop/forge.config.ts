@@ -54,7 +54,7 @@ export const dmgVisualConfig: DesktopDmgVisualConfig = {
   background: dmgBackgroundPath,
   icon: iconPath,
   iconSize: 128,
-  title: '家庭资产负债表',
+  title: '家底儿 HomeFolio',
   windowSize: { width: 658, height: 498 },
   contents: {
     app: { x: 188, y: 272 },
@@ -75,6 +75,9 @@ const config: ForgeConfig = {
     },
     icon: iconPath,
     name: 'HouseholdBalanceSheet',
+    // Packager derives CFBundleDisplayName from executableName, overriding extendInfo.
+    // Keep the .app name and bundle ID for updater/storage compatibility.
+    executableName: '家底儿 HomeFolio',
     // 默认 packager 会把 Electron Framework 内全部 ~55 个 .lproj 一并带出来
     // (fr/de/es/ru/ja/ko/…)，而 UI 只面向 zh-CN/en 用户。限定 electronLanguages
     // 可让 packager 在 stage 阶段把多余 .lproj 删掉，DMG -8 ~ -12 MB。

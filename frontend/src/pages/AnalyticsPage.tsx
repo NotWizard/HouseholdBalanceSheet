@@ -12,6 +12,7 @@ import {
   shouldLoadSettingsForView,
 } from '../components/analytics/analyticsPageState';
 import { CurrencyAnalyticsSection } from '../components/analytics/CurrencyAnalyticsSection';
+import { CashflowAnalyticsSection } from '../components/analytics/CashflowAnalyticsSection';
 import { OverviewAnalyticsSection } from '../components/analytics/OverviewAnalyticsSection';
 import { RiskAnalyticsSection } from '../components/analytics/RiskAnalyticsSection';
 import { Button } from '../components/ui/button';
@@ -35,6 +36,7 @@ const VIEW_OPTIONS: Array<{ value: AnalyticsView; label: string; description: st
   { value: 'overview', label: '整体概览', description: '查看家庭资产负债全貌，包括趋势变化和结构流向。' },
   { value: 'risk', label: '风险与配置', description: '关注波动、相关性以及当前配置是否偏离目标。' },
   { value: 'currency', label: '币种总览', description: '按币种查看资产、负债、净资产和各项条目的占比。' },
+  { value: 'cashflow', label: '现金流', description: '按成员查看大项收支估算与月均、周均结构。' },
 ];
 
 export function AnalyticsPage() {
@@ -61,7 +63,7 @@ export function AnalyticsPage() {
   const analyticsDateBoundsQuery = useQuery({
     queryKey: queryKeys.analyticsDateBounds.all(),
     queryFn: fetchAnalyticsDateBounds,
-    enabled: analyticsView !== 'currency',
+    enabled: analyticsView !== 'currency' && analyticsView !== 'cashflow',
   });
 
   const analyticsDateRange =
@@ -176,7 +178,7 @@ export function AnalyticsPage() {
           </div>
           <h1 className="text-[22px] font-semibold tracking-tight md:text-2xl">分析看板</h1>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            从整体概览、风险配置和币种总览三个视角查看家庭资产负债。
+            查看资产结构、风险配置、币种分布与大项收支估算。
           </p>
         </div>
 
@@ -204,7 +206,7 @@ export function AnalyticsPage() {
                 暂无可选币种
               </div>
             )
-          ) : (
+          ) : analyticsView === 'cashflow' ? null : (
             <AnalyticsDateRangePicker
               startDate={analyticsDateRange.startDate}
               endDate={analyticsDateRange.endDate}
@@ -242,6 +244,7 @@ export function AnalyticsPage() {
         </CardContent>
       </Card>
 
+      {analyticsView === 'cashflow' ? <CashflowAnalyticsSection /> : null}
       {analyticsView === 'overview' ? (
         <OverviewAnalyticsSection
           trendData={trendQuery.data}
@@ -282,4 +285,3 @@ export function AnalyticsPage() {
     </div>
   );
 }
-

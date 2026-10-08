@@ -161,9 +161,13 @@ def ensure_database_schema() -> None:
 
 
 def ensure_seed_data(session: Session) -> None:
+    from app.services.cashflow_service import CashflowService
     _ensure_default_family(session)
     _ensure_default_settings(session)
     _ensure_default_categories(session)
+    CashflowService.seed_categories(session)
+    from app.services.import_batch_service import ImportBatchService
+    ImportBatchService.recover_interrupted(session)
 
 
 def _ensure_default_family(session: Session) -> Family:

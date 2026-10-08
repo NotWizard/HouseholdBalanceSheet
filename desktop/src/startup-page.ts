@@ -9,7 +9,7 @@ function escapeHtml(value: string): string {
 
 function createBrandMark(): string {
   return [
-    '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="家庭资产负债表">',
+    '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="家底儿 HomeFolio">',
     '<rect x="2" y="2" width="60" height="60" rx="14" fill="#FFFFFF" stroke="#0E1E3F" stroke-opacity="0.12" stroke-width="1" />',
     '<g transform="translate(32 32)">',
     '<g transform="translate(4 -12) rotate(45)"><rect x="-10.5" y="-5" width="21" height="10" rx="5" fill="#2490F3" /></g>',
@@ -54,7 +54,7 @@ function createShell(options: {
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<title>家庭资产负债表</title>',
+    '<title>家底儿 · HomeFolio</title>',
     '<style>',
     ':root {',
     '  --bg-top: #f4efe5;',
@@ -365,7 +365,7 @@ function createShell(options: {
     `<div class="brand-mark">${createBrandMark()}</div>`,
     '<div class="brand-copy">',
     '<small>Desktop Workspace</small>',
-    '<strong>家庭资产负债表</strong>',
+    '<strong>家底儿 · HomeFolio</strong>',
     '</div>',
     '</div>',
     `<div class="status-chip">${options.statusLabel}</div>`,
@@ -424,7 +424,7 @@ export function createLoadingPage(): string {
 
   return createShell({
     eyebrow: 'Local-first personal finance workspace',
-    title: '正在启动 家庭资产负债表',
+    title: '正在启动 家底儿 · HomeFolio',
     description:
       '我们正在唤醒本地服务、载入资产数据，并为你准备桌面工作台。整个过程只发生在你的设备内。',
     statusLabel: '本地私有模式',

@@ -52,6 +52,7 @@ export type SettingsUpdatePayload = {
 };
 
 export type MigrationImportResult = {
+  cashflow_items_count?: number;
   family_name: string;
   members_count: number;
   holdings_count: number;

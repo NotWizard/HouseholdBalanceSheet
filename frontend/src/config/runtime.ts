@@ -53,6 +53,12 @@ export type HbsDesktopUpdateState = {
 };
 
 export type HbsDesktopBridge = {
+  ai?: {
+    saveKey: (id: string, key: string) => Promise<{ configured: boolean; storage: string }>;
+    keyStatus: (id: string) => Promise<{ configured: boolean; storage: string }>;
+    removeKey: (id: string) => Promise<unknown>;
+    authorize: (id: string) => Promise<unknown>;
+  };
   isDesktop: boolean;
   api: {
     json: {

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, powerMonitor, screen, session, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, powerMonitor, safeStorage, screen, session, shell } from 'electron';
 import {
   spawn,
   spawnSync,
@@ -40,9 +40,21 @@ import {
   createUpdateController,
 } from './update-controller.js';
 import { createFileLogger, type FileLogger } from './file-logger.js';
+import { createAIKeyVault, resolveLegacyUserData } from './ai-key-vault.js';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(currentDir, '..', '..');
+// Display branding must not move an existing ledger. The override is used for isolated desktop tests.
+const preservedUserData = process.env.HBS_DESKTOP_USER_DATA_DIR || resolveLegacyUserData(app.getPath('appData'), app.getPath('userData'));
+mkdirSync(preservedUserData, { recursive: true, mode: 0o700 });
+app.setPath('userData', preservedUserData);
+app.setName('家底儿 HomeFolio');
+const aiKeyVault = createAIKeyVault(join(app.getPath('userData'), 'ai-secrets.json'), {
+  isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+  encryptString: value => safeStorage.encryptString(value),
+  decryptString: value => safeStorage.decryptString(value),
+  getSelectedStorageBackend: process.platform === 'linux' ? () => safeStorage.getSelectedStorageBackend() : undefined,
+});
 // 冷启动慢盘场景下 PyInstaller 解压 + Python import 可能 >15s；放宽到 45s 减少误判。
 const BACKEND_READY_TIMEOUT_MS = 45_000;
 const BACKEND_READY_POLL_INTERVAL_MS = 150;
@@ -282,7 +294,7 @@ function wireNavigationGuards(): void {
  * 在默认 session 上注入 Content-Security-Policy 头：
  * - default-src 'self'：只允许同源（file:// 在 Electron 下被视为 'self'）
  * - connect-src 同源 + http://127.0.0.1:* 用于 sidecar 调用
- * - img-src 'self' data:（图标 / 内嵌 base64）
+ * - img-src 'self' data: blob:（图标 / 内嵌 base64 / 本地截图预览）
  * - 拒绝 eval / inline script（'unsafe-inline' 仅留给 style，因 React 内联样式）
  */
 function wireContentSecurityPolicy(): void {
@@ -290,7 +302,7 @@ function wireContentSecurityPolicy(): void {
     "default-src 'self'",
     "script-src 'self'",
     "connect-src 'self' http://127.0.0.1:* http://localhost:*",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "object-src 'none'",
@@ -381,7 +393,7 @@ function ensureMainWindow(): BrowserWindow {
     minWidth: 1200,
     minHeight: 760,
     autoHideMenuBar: true,
-    title: '家庭资产负债表',
+    title: '家底儿 HomeFolio',
     // show:false + ready-to-show 消除首启白闪：原 backgroundColor:#ffffff 在 loadURL 之前
     // 会用 Electron 默认白底渲染 200-500ms 才切换到 loading 页；改为窗口先隐藏，
     // backgroundColor 匹配 loading 渐变首帧色（startup-page.ts --bg-top），
@@ -562,6 +574,27 @@ ipcMain.handle('hbs:open-logs-dir', async () => {
   await shell.openPath(app.getPath('logs'));
 });
 ipcMain.handle('hbs:get-runtime-token', () => apiToken);
+ipcMain.handle('hbs:ai:key', async (event, operation: string, providerId: string, value?: string) => {
+  const port = backendController.getPort();
+  if (!mainWindow || event.sender.id !== mainWindow.webContents.id || !port ||
+      !isInternalNavigationUrl(event.senderFrame?.url ?? '', port)) throw new Error('不允许此页面访问AI密钥');
+  if (operation === 'remove') return aiKeyVault.remove(providerId);
+  const metadataResponse = await fetch(`${buildApiBaseUrl(port)}/ai/providers/${encodeURIComponent(providerId)}`, {
+    headers: { 'X-HBS-Token': apiToken }, signal: AbortSignal.timeout(15_000),
+  });
+  if (!metadataResponse.ok) throw new Error('AI配置不存在，请刷新设置');
+  const metadata = await metadataResponse.json() as { data: { secret_scope: string } };
+  const scope = metadata.data.secret_scope;
+  if (operation === 'save') return aiKeyVault.save(providerId, value ?? '', scope);
+  if (operation === 'status') return aiKeyVault.status(providerId, scope);
+  if (operation !== 'authorize') throw new Error('AI密钥操作无效');
+  const response = await fetch(`${buildApiBaseUrl(port)}/ai/providers/${encodeURIComponent(providerId)}/session-key`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-HBS-Token': apiToken },
+    body: JSON.stringify({ api_key: aiKeyVault.get(providerId, scope), secret_scope: scope }), signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error('AI密钥授权失败，请检查配置或重启应用');
+  return { authorized: true };
+});
 ipcMain.handle(UPDATE_IPC_CHANNELS.getState, async () => updateController.getState());
 ipcMain.handle(UPDATE_IPC_CHANNELS.check, async () =>
   updateController.checkForUpdates({ manual: true })
@@ -577,6 +610,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.whenReady().then(async () => {
+    if (process.env.HBS_DESKTOP_USER_DATA_DIR) app.setAppLogsPath(join(preservedUserData, 'logs'));
     // app.getPath('logs') 只有在 ready 之后才可调用，在这里初始化 file logger，
     // 让随后的 wireWindowDiagnostics console-message 转发能落盘。
     try {

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 
 from app.api.v1 import router as api_router
 from app.core.config import get_settings
@@ -38,7 +39,14 @@ async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
         run_application_shutdown()
 
 
-app = FastAPI(title=settings.app_name, lifespan=lifespan)
+app = FastAPI(title="家底儿 · HomeFolio", lifespan=lifespan)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, exc: RequestValidationError):
+    # Never echo uploaded financial context, tokens, or API keys in validation responses.
+    details = [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={**err(4001, "字段校验失败，请检查必填项、金额和格式"), "detail": details})
 
 _cors_origins = settings.cors_origin_list()
 if _cors_origins:

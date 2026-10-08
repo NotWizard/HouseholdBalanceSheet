@@ -6,7 +6,8 @@ test('启动页会渲染品牌化的等待界面和分步提示', async () => {
 
   const html = startupPageModule.createLoadingPage();
 
-  assert.match(html, /家庭资产负债表/);
+  assert.match(html, /家底儿/);
+  assert.match(html, /HomeFolio/);
   assert.match(html, /正在连接本地服务/);
   assert.match(html, /载入资产数据/);
   assert.match(html, /准备桌面工作台/);

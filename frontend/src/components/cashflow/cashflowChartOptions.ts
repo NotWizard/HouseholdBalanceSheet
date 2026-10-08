@@ -1,0 +1,137 @@
+import type { CashflowAnalytics } from '../../services/cashflows';
+
+export function cashflowFlow(data: CashflowAnalytics) {
+  const income = Number(data.income),
+    expense = Number(data.expense),
+    balance = income - expense;
+  const nodes: {
+    name: string;
+    labelText: string;
+    label: { position: string; formatter: string };
+  }[] = [
+    {
+      name: 'pool',
+      labelText: '所选成员汇总',
+      label: { position: 'bottom', formatter: '所选成员汇总' },
+    },
+  ];
+  const links: {
+    source: string;
+    target: string;
+    value: number;
+    labelText: string;
+  }[] = [];
+  const incomes = data.items
+    .filter((row) => row.direction === 'income')
+    .sort((a, b) => Number(b.normalized_amount) - Number(a.normalized_amount));
+  const groups = incomes.slice(0, 12).map((row) => ({
+    id: `income:${row.id}`,
+    label: `${row.name} · ${row.member_name}`,
+    value: Number(row.normalized_amount),
+  }));
+  if (incomes.length > 12)
+    groups.push({
+      id: 'income:other',
+      label: `其他收入（${incomes.length - 12}项）`,
+      value: incomes
+        .slice(12)
+        .reduce((sum, row) => sum + Number(row.normalized_amount), 0),
+    });
+  for (const group of groups) {
+    nodes.push({
+      name: group.id,
+      labelText: group.label,
+      label: { position: 'left', formatter: group.label },
+    });
+    links.push({
+      source: group.id,
+      target: 'pool',
+      value: group.value,
+      labelText: group.label,
+    });
+  }
+  if (balance < 0) {
+    nodes.push({
+      name: 'deficit',
+      labelText: '预计资金缺口',
+      label: { position: 'left', formatter: '预计资金缺口' },
+    });
+    links.push({
+      source: 'deficit',
+      target: 'pool',
+      value: -balance,
+      labelText: '预计资金缺口',
+    });
+  }
+  for (const [index, row] of data.breakdown
+    .filter((row) => row.direction === 'expense')
+    .entries()) {
+    const id = `expense:${index}`;
+    nodes.push({
+      name: id,
+      labelText: row.name,
+      label: { position: 'right', formatter: row.name },
+    });
+    links.push({
+      source: 'pool',
+      target: id,
+      value: Number(row.amount),
+      labelText: row.name,
+    });
+  }
+  if (balance > 0) {
+    nodes.push({
+      name: 'surplus',
+      labelText: '预计结余',
+      label: { position: 'right', formatter: '预计结余' },
+    });
+    links.push({
+      source: 'pool',
+      target: 'surplus',
+      value: balance,
+      labelText: '预计结余',
+    });
+  }
+  const totals = new Map<string, { incoming: number; outgoing: number }>();
+  for (const link of links) {
+    const source = totals.get(link.source) ?? { incoming: 0, outgoing: 0 };
+    source.outgoing += link.value;
+    totals.set(link.source, source);
+    const target = totals.get(link.target) ?? { incoming: 0, outgoing: 0 };
+    target.incoming += link.value;
+    totals.set(link.target, target);
+  }
+  return {
+    nodes: nodes.map((node) => ({
+      ...node,
+      itemStyle: {
+        color:
+          node.name === 'pool'
+            ? '#5856d6'
+            : node.name === 'deficit'
+              ? '#ee6666'
+              : node.name === 'surplus'
+                ? '#009688'
+                : node.name.startsWith('income:')
+                  ? '#5470c6'
+                  : '#91cc75',
+      },
+      value: Math.max(
+        totals.get(node.name)?.incoming ?? 0,
+        totals.get(node.name)?.outgoing ?? 0,
+      ),
+    })),
+    links: links.filter((row) => row.value > 0),
+    height: Math.max(
+      340,
+      Math.max(
+        groups.length + (balance < 0 ? 1 : 0),
+        data.breakdown.filter((row) => row.direction === 'expense').length + 1,
+      ) *
+        38 +
+        70,
+    ),
+    income,
+    expense,
+  };
+}

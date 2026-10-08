@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 
 import type { AnalyticsDateRange } from '../services/analytics';
 
-export type AnalyticsView = 'overview' | 'risk' | 'currency';
+export type AnalyticsView = 'overview' | 'risk' | 'currency' | 'cashflow';
 
 function getDefaultAnalyticsDateRange(): AnalyticsDateRange {
   return {

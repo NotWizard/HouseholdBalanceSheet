@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from pydantic import SecretStr
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -37,6 +38,12 @@ class Settings(BaseSettings):
     # 桌面打包模式应启用；dev/test 默认关闭以减少摩擦。
     require_auth: bool = False
     api_token: str | None = None
+    ai_openai_key: SecretStr | None = None
+    ai_deepseek_key: SecretStr | None = None
+    ai_gemini_key: SecretStr | None = None
+    ai_anthropic_key: SecretStr | None = None
+    ai_custom_key: SecretStr | None = None
+    ai_custom_base_url: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_prefix="HBS_")
 

@@ -34,8 +34,8 @@ async def _read_upload_within_limit(file: UploadFile, limit: int) -> bytes:
 
 
 @router.post('/export')
-def export_migration(db: Session = Depends(get_db)):
-    filename, archive_path, export_dir = MigrationService.export_package(db)
+def export_migration(include_ai_settings: bool = False, db: Session = Depends(get_db)):
+    filename, archive_path, export_dir = MigrationService.export_package(db, include_ai_settings)
     return FileResponse(
         path=archive_path,
         media_type='application/zip',

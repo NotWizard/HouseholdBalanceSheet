@@ -17,6 +17,12 @@ test('后端 sidecar 输出同时落盘到 main.log', () => {
   assert.match(wireBlock[0], /fileLogger\?\.write\(/);
 });
 
+test('本地截图预览允许 blob 图像，但不放宽脚本来源', () => {
+  assert.match(source, /img-src 'self' data: blob:/);
+  assert.match(source, /script-src 'self'"/);
+  assert.doesNotMatch(source, /script-src[^\n]*blob:/);
+});
+
 test('before-quit 走 stopAndWaitForExit 而不是裸的 unref SIGKILL 兜底', () => {
   const quitBlock = source.match(/app\.on\('before-quit'[\s\S]*?\n\}\);/);
   assert.ok(quitBlock, '应找到 before-quit handler');

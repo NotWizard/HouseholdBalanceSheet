@@ -37,7 +37,7 @@ test('桌面模式与 Web 模式会分别选择 HashRouter 和 BrowserRouter，�
 test('侧边栏导航顺序符合当前产品要求，并移除本地模式无登录提示', () => {
   assert.deepEqual(
     APP_NAV_ITEMS.map((item) => item.label),
-    ['总览', '分析看板', '资产负债录入', '成员管理', 'CSV导入', '设置']
+    ['总览', '分析看板', '资产负债录入', '现金流', '成员管理', '数据导入', '设置']
   );
 });
 

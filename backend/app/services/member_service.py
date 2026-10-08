@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.models.holding_item import HoldingItem
 from app.models.member import Member
+from app.models.cashflow import CashflowItem
 from app.services.common import get_default_family
 from app.services.common import get_scoped_member
 
@@ -56,6 +57,8 @@ class MemberService:
         )
         if holding is not None:
             raise AppError(4002, "成员存在关联资产或负债，无法删除")
+        if session.scalar(select(CashflowItem.id).where(CashflowItem.member_id == member_id).limit(1)) is not None:
+            raise AppError(4002, "成员存在关联收支估算，无法删除")
 
         session.execute(
             delete(HoldingItem).where(

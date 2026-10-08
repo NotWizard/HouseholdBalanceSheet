@@ -8,6 +8,8 @@ from app.models.member import Member
 from app.models.settings import SettingsModel
 from app.models.snapshot_daily import SnapshotDaily
 from app.models.snapshot_event import SnapshotEvent
+from app.models.cashflow import CashflowCategory, CashflowItem
+from app.models.ai_import import AIProvider, ImportBatch, ImportChange
 
 __all__ = [
     "Category",
@@ -20,4 +22,5 @@ __all__ = [
     "SettingsModel",
     "SnapshotDaily",
     "SnapshotEvent",
+    "CashflowCategory", "CashflowItem", "AIProvider", "ImportBatch", "ImportChange",
 ]

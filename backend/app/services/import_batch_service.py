@@ -1,0 +1,318 @@
+"""One confirmed records pipeline for CSV and AI. Legacy CSV endpoints remain compatible."""
+import csv
+import hashlib
+import json
+from datetime import timedelta
+from decimal import Decimal
+from io import StringIO
+from uuid import uuid4
+
+from pydantic import ValidationError
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.core.clock import utc_now_naive
+from app.core.exceptions import AppError
+from app.core.timezone import business_today
+from app.models.ai_import import ImportBatch, ImportChange
+from app.models.category import Category
+from app.models.holding_item import HoldingItem
+from app.models.member import Member
+from app.schemas.cashflow import CashflowPayload
+from app.schemas.holding import HoldingCreate
+from app.services.cashflow_service import CashflowService, serialize_item
+from app.services.common import get_default_family
+from app.services.fx_service import FXService
+from app.services.holding_service import HoldingService
+from app.services.import_service import ImportApplyResult, _create_import_log, _decode_csv_bytes, _record_import_snapshots
+from app.services.settings_service import SettingsService
+
+
+def asset_record(row: HoldingItem) -> dict:
+    return {key: format(getattr(row, key).normalize(), "f") if isinstance(getattr(row, key), Decimal) else getattr(row, key)
+            for key in ["id", "member_id", "type", "name", "category_l1_id", "category_l2_id", "category_l3_id",
+                        "currency", "amount_original", "target_ratio"]} | {"updated_at": row.updated_at.isoformat()}
+
+
+def fingerprint(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def batch_json(row: ImportBatch) -> dict:
+    return {key: getattr(row, key) for key in ["id", "domain", "source", "status", "revision", "records", "preview", "result", "error", "filename"]} | {
+        "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat()}
+
+
+def _context(session: Session, domain: str):
+    family = get_default_family(session)
+    members = {row.id: row.name for row in session.scalars(select(Member).where(Member.family_id == family.id))}
+    categories = {row.id: row for row in session.scalars(select(Category))} if domain == "assets" else {row.id: row for row in CashflowService.categories(session)}
+    holdings = list(session.scalars(select(HoldingItem).where(HoldingItem.family_id == family.id, HoldingItem.is_deleted.is_(False)))) if domain == "assets" else CashflowService.items(session)
+    return family, members, categories, holdings
+
+
+def _resolve_named_fields(raw: dict, domain: str, members: dict, categories: dict) -> dict:
+    data = dict(raw)
+    data["name"] = str(data.get("name") or "").strip()
+    if not data["name"]:
+        raise ValueError("名称不能为空")
+    if data.get("currency"):
+        data["currency"] = str(data["currency"]).upper()
+    if not data.get("member_id") and data.get("member"):
+        matches = [key for key, name in members.items() if name == str(data["member"]).strip()]
+        if len(matches) != 1:
+            raise ValueError("成员名称不存在或不唯一")
+        data["member_id"] = matches[0]
+    if domain == "assets" and not data.get("category_l3_id"):
+        path, parent = [], None
+        for level in (1, 2, 3):
+            matches = [row for row in categories.values() if row.type == data.get("type") and row.level == level
+                       and row.parent_id == parent and row.name == str(data.get(f"category_l{level}") or "").strip()]
+            if len(matches) != 1:
+                raise ValueError(f"请选择有效的{level}级资产分类")
+            parent = matches[0].id
+            path.append(parent)
+        data.update(dict(zip(["category_l1_id", "category_l2_id", "category_l3_id"], path)))
+    elif domain == "assets":
+        leaf = categories.get(int(data["category_l3_id"]))
+        if not leaf or leaf.level != 3:
+            raise ValueError("请选择有效的三级分类")
+        middle = categories[leaf.parent_id]
+        data.update(category_l1_id=middle.parent_id, category_l2_id=middle.id)
+    elif not data.get("category_id"):
+        matches = [row.id for row in categories.values() if row.direction == data.get("direction")
+                   and row.name == str(data.get("category") or "").strip()]
+        if len(matches) != 1:
+            raise ValueError("请选择有效的收支分类")
+        data["category_id"] = matches[0]
+    return data
+
+
+class ImportBatchService:
+    @staticmethod
+    def recover_interrupted(session: Session) -> None:
+        session.execute(update(ImportBatch).where(ImportBatch.status.in_(["recognizing", "committing"]))
+                        .values(status="interrupted", error="程序重启中断任务，请重新上传资料；正式账本未自动更新"))
+
+    @staticmethod
+    def get(session: Session, batch_id: str) -> ImportBatch:
+        row = session.get(ImportBatch, batch_id)
+        if not row or row.family_id != get_default_family(session).id:
+            raise AppError(4040, "导入批次不存在")
+        return row
+
+    @staticmethod
+    def create(session: Session, domain: str, source: str, records: list, filename: str = "") -> ImportBatch:
+        if domain not in ("assets", "cashflow") or source not in ("csv", "ai", "manual"):
+            raise AppError(4001, "导入领域或来源无效")
+        if not records or len(records) > 5000 or not all(isinstance(row, dict) for row in records):
+            raise AppError(4001, "请提供1至5000条记录")
+        if len(json.dumps(records, default=str)) > 8 * 1024 * 1024:
+            raise AppError(4001, "草稿内容超过8MB")
+        row = ImportBatch(id=str(uuid4()), family_id=get_default_family(session).id, domain=domain,
+                          source=source, records=records, filename=filename[:200])
+        session.add(row)
+        session.flush()
+        return row
+
+    @staticmethod
+    def csv_records(content: bytes) -> list:
+        reader = csv.DictReader(StringIO(_decode_csv_bytes(content)))
+        if not reader.fieldnames:
+            raise AppError(4001, "CSV为空")
+        records = []
+        for index, row in enumerate(reader):
+            if index >= 5000:
+                raise AppError(4001, "单批最多5000条，请拆分文件")
+            records.append({str(key).strip(): value.strip() if isinstance(value, str) else value
+                            for key, value in row.items() if key is not None})
+        return records
+
+    @staticmethod
+    def revise(session: Session, row: ImportBatch, records: list, revision: int) -> None:
+        if row.status in ("committed", "recognizing") or row.revision != revision:
+            raise AppError(4090, "草稿版本已变化或不可编辑，请刷新")
+        if not records or len(records) > 5000 or not all(isinstance(item, dict) for item in records):
+            raise AppError(4001, "草稿记录无效")
+        if len(json.dumps(records)) > 8 * 1024 * 1024:
+            raise AppError(4001, "草稿过大")
+        row.records, row.preview, row.status = records, None, "draft"
+        row.revision += 1
+        session.flush()
+
+    @staticmethod
+    def preview_batch(session: Session, row: ImportBatch) -> dict:
+        if row.status in ("recognizing", "committed", "cancelled"):
+            raise AppError(4090, "当前批次状态不可预检")
+        if row.created_at < utc_now_naive() - timedelta(days=7):
+            raise AppError(4090, "草稿已过期，请重新创建导入批次")
+        family, members, categories, existing = _context(session, row.domain)
+        existing_by_id = {item.id: item for item in existing}
+        base = SettingsService.get_settings(session).base_currency
+        on = business_today(session)
+        results, seen, rates = [], set(), {}
+        for index, original in enumerate(row.records):
+            result = {"index": index, "name": str(original.get("name") or ""), "before": None, "after": None,
+                      "action": "error", "error": None, "candidates": [], "evidence": {key: original.get(key) for key in ("source_file_id", "evidence_text", "account_label", "assumptions", "measurement_kind", "observed_at")}}
+            try:
+                if original.get("_error"):
+                    raise ValueError(str(original["_error"]))
+                data = _resolve_named_fields(original, row.domain, members, categories)
+                for key in ("member_id", "category_id", "category_l3_id", "interval", "existing_id", "holding_id", "item_id"):
+                    if data.get(key) not in (None, ""):
+                        data[key] = int(data[key])
+                direction = data.get("type" if row.domain == "assets" else "direction")
+                category_key = "category_l3_id" if row.domain == "assets" else "category_id"
+                same_name = [item for item in existing if item.name == str(data.get("name") or "").strip() and item.member_id == data.get("member_id")
+                             and getattr(item, "type" if row.domain == "assets" else "direction") == direction]
+                matches = [item for item in same_name if getattr(item, category_key) == data.get(category_key)
+                           and item.currency == str(data.get("currency") or "").upper()]
+                target_id = data.get("existing_id") or data.get("holding_id" if row.domain == "assets" else "item_id")
+                confirmed = data.get("match_confirmed") is True or (row.source == "csv" and data.get("ledger_instance_uuid") == family.ledger_instance_uuid)
+                target = existing_by_id.get(target_id) if target_id else None
+                if target_id and not target:
+                    raise ValueError("目标条目不存在于当前账本，请重新匹配")
+                if not confirmed:
+                    target = matches[0] if len(matches) == 1 else None
+                ambiguous = not confirmed and (len(matches) > 1 or (not matches and (same_name or target_id)))
+                if ambiguous:
+                    result["action"] = "needs_confirmation"
+                    result["error"] = "存在同名/不同分类币种候选，请确认目标或明确新增"
+                    result["candidates"] = [{"id": item.id, "name": item.name, "currency": item.currency,
+                                             "amount_original": str(item.amount_original)} for item in same_name]
+                    if target_id and existing_by_id[target_id] not in same_name:
+                        item = existing_by_id[target_id]
+                        result["candidates"].append({"id": item.id, "name": item.name, "currency": item.currency,
+                                                     "amount_original": str(item.amount_original)})
+                if original.get("force_insert") is True:
+                    target, ambiguous = None, False
+                if original.get("_needs_confirmation") and not original.get("evidence_confirmed"):
+                    result["action"], result["error"], ambiguous = "needs_confirmation", "来源口径/日期/重复信息需人工确认", True
+                before = (asset_record(target) if row.domain == "assets" else serialize_item(target)) if target else None
+                if target and row.source == "ai" and not original.get("user_edited"):
+                    data = {**before, "amount_original": data.get("amount_original"), "currency": data.get("currency")}
+                    if row.domain == "cashflow":
+                        data.update({key: original.get(key) if original.get(key) is not None else before[key] for key in ("frequency_unit", "interval")})
+                if target and target.currency != str(data.get("currency")).upper() and not original.get("currency_change_confirmed"):
+                    result["action"], result["error"], ambiguous = "needs_confirmation", "币种变化需显式确认", True
+                if data.get("member_id") not in members:
+                    raise ValueError("成员不属于当前账本")
+                if row.domain == "assets":
+                    data["target_ratio"] = data.get("target_ratio") if data.get("target_ratio") not in (None, "") else (target.target_ratio if target else 0)
+                    payload = HoldingCreate.model_validate(data).model_dump(mode="json")
+                    if not Decimal(str(payload["amount_original"])).is_finite():
+                        raise ValueError("金额不是有限数")
+                    amount = Decimal(str(payload["amount_original"]))
+                    if amount >= Decimal("100000000000000") or amount.as_tuple().exponent < -6:
+                        raise ValueError("金额最多14位整数和6位小数")
+                    if Decimal(str(payload.get("target_ratio") or 0)) < 0 or Decimal(str(payload.get("target_ratio") or 0)) > 100:
+                        raise ValueError("目标占比须为0至100")
+                    leaf = categories[payload["category_l3_id"]]
+                    if leaf.type != payload["type"]:
+                        raise ValueError("资产分类与类型不一致")
+                    if payload["currency"] not in rates:
+                        rate, estimated = FXService.resolve_rate(session, payload["currency"], base, on, allow_refresh=False)
+                        rates[payload["currency"]] = {"rate": str(rate), "estimated": estimated}
+                else:
+                    fields = CashflowPayload.model_fields
+                    payload = CashflowPayload.model_validate({key: value for key, value in data.items() if key in fields and value != ""}).model_dump(mode="json")
+                    category = categories.get(payload["category_id"])
+                    if not category or category.direction != payload["direction"] or (not category.active and (not target or target.category_id != category.id)):
+                        raise ValueError("收支分类不匹配或已停用")
+                key = (row.domain, target.id) if target else (row.domain, direction, payload["member_id"], payload["name"], payload[category_key], payload["currency"])
+                if key in seen:
+                    raise ValueError("本批次重复更新同一目标/新增相同条目，请合并")
+                seen.add(key)
+                result.update(before=before, after=payload, entity_id=target.id if target else None,
+                              fingerprint=fingerprint(before) if target else fingerprint(None))
+                if not ambiguous:
+                    equal = before and all((Decimal(str(before.get(key) or 0)) == Decimal(str(value or 0))) if key in ("amount_original", "target_ratio")
+                                           else before.get(key) == value for key, value in payload.items())
+                    result["action"] = "unchanged" if equal else "update" if target else "insert"
+                    result["error"] = None
+                result["difference"] = str(Decimal(str(payload["amount_original"])) - Decimal(str(before["amount_original"]))) if before and before["currency"] == payload["currency"] else None
+            except (ValueError, KeyError, TypeError, ValidationError, AppError, ArithmeticError) as error:
+                result["action"], result["error"] = "error", error.message if isinstance(error, AppError) else str(error)[:1000]
+            results.append(result)
+        row.preview = {"rows": results, "base_currency": base, "as_of": on.isoformat(), "rates": rates,
+                       "context": fingerprint({"members": members, "categories": {key: (getattr(value, "direction", getattr(value, "type", "")), value.name, getattr(value, "active", True)) for key, value in categories.items()}, "base": base,
+                                               "ledger": family.ledger_instance_uuid})}
+        row.status = "previewed"
+        session.flush()
+        return row.preview
+
+    @staticmethod
+    def commit(session: Session, row: ImportBatch, revision: int, indexes: list[int], idempotency_key: str) -> dict:
+        if row.status == "committed":
+            if row.idempotency_key == idempotency_key:
+                return row.result
+            raise AppError(4090, "此批次已提交，不可重复导入")
+        if row.status != "previewed" or row.revision != revision or not row.preview:
+            raise AppError(4090, "请重新预检当前草稿版本")
+        if row.created_at < utc_now_naive() - timedelta(days=7):
+            raise AppError(4090, "草稿已过期，请重新创建导入批次")
+        if not indexes or len(set(indexes)) != len(indexes):
+            raise AppError(4001, "请选择有效行，不可重复选择")
+        preview = row.preview
+        selected = [item for item in preview["rows"] if item["index"] in indexes]
+        if len(selected) != len(indexes) or any(item["action"] not in ("insert", "update", "unchanged") for item in selected):
+            raise AppError(4001, "所选行仍存在错误/待确认项")
+        for index in indexes:
+            raw = row.records[index]
+            if raw.get("measurement_kind") == "account_total" and raw.get("account_label"):
+                if any(other != index and row.records[other].get("account_label") == raw["account_label"]
+                       and row.records[other].get("observed_at") == raw.get("observed_at") for other in indexes):
+                    raise AppError(4001, "同账户总览与明细不可同时提交，请选择一种口径")
+        # First write acquires SQLite's writer lock before re-reading entity fingerprints.
+        claimed = session.execute(update(ImportBatch).where(ImportBatch.id == row.id, ImportBatch.status == "previewed",
+                                  ImportBatch.revision == revision).values(status="committing"))
+        if claimed.rowcount != 1:
+            raise AppError(4090, "批次已被其他请求提交，请刷新")
+        session.expire_all()
+        family, members, categories, existing = _context(session, row.domain)
+        base = SettingsService.get_settings(session).base_currency
+        context = fingerprint({"members": members, "categories": {key: (getattr(value, "direction", getattr(value, "type", "")), value.name, getattr(value, "active", True)) for key, value in categories.items()}, "base": base, "ledger": family.ledger_instance_uuid})
+        if context != preview["context"]:
+            raise AppError(4090, "成员、分类或基准币已变化，请重新预检")
+        existing_by_id = {item.id: item for item in existing}
+        for item in selected:
+            target = existing_by_id.get(item.get("entity_id"))
+            before = (asset_record(target) if row.domain == "assets" else serialize_item(target)) if target else None
+            if fingerprint(before) != item["fingerprint"]:
+                raise AppError(4090, "账本在预检后发生变更，请重新预检")
+            if item["action"] == "insert":
+                field = "category_l3_id" if row.domain == "assets" else "category_id"
+                payload = item["after"]
+                if any(candidate.name == payload["name"] and candidate.member_id == payload["member_id"] and
+                       getattr(candidate, field) == payload[field] and candidate.currency == payload["currency"] for candidate in existing):
+                    raise AppError(4090, "预检后已新增同名条目，请重新预检")
+        inserted = updated = 0
+        for item in selected:
+            if item["action"] == "unchanged":
+                continue
+            payload, entity_id = item["after"], item.get("entity_id")
+            if row.domain == "assets":
+                rate = Decimal(preview["rates"][payload["currency"]]["rate"])
+                if entity_id:
+                    entity = HoldingService.update_holding(session, entity_id, dict(payload), refresh_snapshots=False, prefetched_fx_rate=rate)
+                else:
+                    entity = HoldingService.create_holding(session, dict(payload), source="csv", refresh_snapshots=False, prefetched_fx_rate=rate)
+                after = asset_record(entity)
+            else:
+                entity = CashflowService.save(session, payload, entity_id, source=row.source)
+                after = serialize_item(entity)
+            session.add(ImportChange(batch_id=row.id, domain=row.domain, entity_id=entity.id, before=item["before"], after=after,
+                                     evidence=item["evidence"]))
+            item["entity_id"] = entity.id
+            inserted += item["action"] == "insert"
+            updated += item["action"] == "update"
+        if row.domain == "assets" and inserted + updated:
+            _record_import_snapshots(session, row.filename or "AI/CSV confirmed update")
+        log = _create_import_log(session, family_id=family.id, filename=f"{row.domain}/{row.source}: {row.filename}"[:200],
+                                apply_result=ImportApplyResult(len(selected), inserted, updated, 0))
+        row.idempotency_key, row.status = idempotency_key, "committed"
+        row.preview = {**preview, "rows": [dict(item) for item in preview["rows"]]}
+        row.result = {**(row.result or {}), "import_id": log.id, "inserted": inserted, "updated": updated, "skipped": len(selected) - inserted - updated,
+                      "domain": row.domain, "batch_id": row.id, "selected_indexes": indexes}
+        session.flush()
+        return row.result

@@ -4,7 +4,7 @@ import type {
   CurrencySummary,
 } from '../../services/analytics';
 
-type AnalyticsViewLike = 'overview' | 'risk' | 'currency';
+type AnalyticsViewLike = 'overview' | 'risk' | 'currency' | 'cashflow';
 
 export function resolveAnalyticsDateRange(options: {
   storedRange: AnalyticsDateRange;
@@ -68,7 +68,7 @@ export function applyEndDateChange(
  * 修复前只在 currency 视图启用，冷启动直达 risk 视图时基准币被错标为默认 'CNY'。
  */
 export function shouldLoadSettingsForView(view: AnalyticsViewLike): boolean {
-  return view !== 'overview';
+  return view === 'risk' || view === 'currency';
 }
 
 export function resolveNextSelectedCurrency(options: {

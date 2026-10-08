@@ -1,5 +1,6 @@
 import {
   ChartSpline,
+  ArrowLeftRight,
   Database,
   Home,
   Import,
@@ -31,6 +32,8 @@ const navItems: NavItem[] = APP_NAV_ITEMS.map((item) => {
       <ChartSpline className="h-4 w-4" />
     ) : item.key === 'entry' ? (
       <Database className="h-4 w-4" />
+    ) : item.key === 'cashflow' ? (
+      <ArrowLeftRight className="h-4 w-4" />
     ) : item.key === 'members' ? (
       <UsersRound className="h-4 w-4" />
     ) : item.key === 'import' ? (
@@ -113,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           viewBox="0 0 64 64"
           xmlns="http://www.w3.org/2000/svg"
           role="img"
-          aria-label="家庭资产负债表"
+          aria-label="家底儿 HomeFolio"
         >
           <rect x="2" y="2" width="60" height="60" rx="14" fill="#FFFFFF" stroke="#0E1E3F" strokeOpacity="0.12" strokeWidth="1" />
           <g transform="translate(32 32)">
@@ -124,8 +127,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </g>
         </svg>
         <div className="leading-tight">
-          <p className="text-sm font-semibold tracking-tight">家庭资产负债表</p>
-          <p className="text-[11px] text-muted-foreground">Household&nbsp;Balance&nbsp;Sheet</p>
+          <p className="text-sm font-semibold tracking-tight">家底儿</p>
+          <p className="text-[11px] text-muted-foreground">HomeFolio</p>
         </div>
       </div>
 

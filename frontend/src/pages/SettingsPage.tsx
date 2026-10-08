@@ -8,6 +8,7 @@ import { Input } from '../components/ui/input';
 import { Select } from '../components/ui/select';
 import { PageHeader } from '../components/layout/PageHeader';
 import { DesktopUpdateSettingsCard } from '../components/settings/DesktopUpdateSettingsCard';
+import { AIProviderSettings } from '../components/settings/AIProviderSettings';
 import {
   invalidateLightSettingsQueries,
   invalidateMemberQueries,
@@ -44,6 +45,7 @@ export function SettingsPage() {
   const [migrationInputKey, setMigrationInputKey] = useState(0);
   const [migrationError, setMigrationError] = useState<string | null>(null);
   const [migrationMessage, setMigrationMessage] = useState<string | null>(null);
+  const [includeAISettings, setIncludeAISettings] = useState(false);
 
   const baseCurrencyOptions = useMemo(() => {
     const current = form.base_currency.toUpperCase();
@@ -80,7 +82,7 @@ export function SettingsPage() {
   });
 
   const exportMutation = useMutation({
-    mutationFn: exportMigrationPackage,
+    mutationFn: () => exportMigrationPackage(includeAISettings),
     onSuccess: (filename) => {
       setMigrationError(null);
       setMigrationMessage(`迁移包已开始下载：${filename}`);
@@ -97,7 +99,7 @@ export function SettingsPage() {
       setMigrationError(null);
       setMigrationFile(null);
       setMigrationMessage(
-        `导入完成：已恢复 ${result.members_count} 位成员、${result.holdings_count} 条资产负债、${result.daily_snapshots_count} 条日快照。`
+        `导入完成：已恢复 ${result.members_count} 位成员、${result.holdings_count} 条资产负债、${result.cashflow_items_count ?? 0} 条收支估算、${result.daily_snapshots_count} 条日快照。`
       );
       setMigrationInputKey((prev) => prev + 1);
       await invalidateSettingsQueries(queryClient);
@@ -131,7 +133,7 @@ export function SettingsPage() {
       return;
     }
     const confirmed = window.confirm(
-      '导入迁移包将清空当前环境中的系统设置、成员、资产负债与每日快照数据，并恢复为迁移包内容。是否继续？'
+      '导入迁移包将清空当前环境的设置、成员、资产负债、收支估算、导入草稿及审计，并恢复迁移包内容。密钥不在包内；旧v1包的现金流为空。是否继续？'
     );
     if (!confirmed) return;
     importMutation.mutate(migrationFile);
@@ -211,6 +213,7 @@ export function SettingsPage() {
       </Card>
 
       <DesktopUpdateSettingsCard />
+      <AIProviderSettings />
 
       <Card>
         <CardHeader className="pb-2">
@@ -223,7 +226,7 @@ export function SettingsPage() {
               <div className="space-y-1">
                 <p className="font-medium">导入迁移包会覆盖当前环境核心数据</p>
                 <p className="text-xs leading-5 text-amber-800">
-                  导入时会清空当前环境中的系统设置、成员、资产负债和每日快照数据，然后恢复迁移包内容。
+                  导入时会覆盖设置、成员、资产负债、收支估算、快照、导入草稿和审计。API Key、原图不进入迁移包，进行中的识别任务恢复为中断状态。已导入的 AI 配置需要重新填写密钥并验证。
                 </p>
               </div>
             </div>
@@ -233,8 +236,9 @@ export function SettingsPage() {
             <div className="space-y-3 rounded-xl border p-4">
               <div>
                 <p className="text-sm font-medium">导出迁移包</p>
-                <p className="mt-1 text-xs text-muted-foreground">导出当前环境的家庭信息、系统设置、成员、资产负债和每日快照。</p>
+                <p className="mt-1 text-xs text-muted-foreground">导出账本信息、设置、成员、资产负债、收支估算、每日快照、导入草稿与审计。</p>
               </div>
+              <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeAISettings} onChange={event=>setIncludeAISettings(event.target.checked)} />包含AI连接配置（不含密钥）</label>
               <Button variant="secondary" onClick={() => exportMutation.mutate()} disabled={exportMutation.isPending}>
                 <Download className="mr-2 h-4 w-4" />
                 {exportMutation.isPending ? '正在导出...' : '导出迁移包'}

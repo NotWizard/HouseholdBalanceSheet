@@ -1,0 +1,4 @@
+direction,name,member,category,currency,amount_original,frequency_unit,interval,status,note
+income,工资估算,测试成员,工资,CNY,20000,month,1,active,仅供测试
+expense,房租估算,测试成员,居住,CNY,6000,month,1,active,仅供测试
+expense,年度保险,测试成员,保险,CNY,6000,year,1,active,仅供测试

@@ -16,6 +16,15 @@ import {
 } from '../src/preload-bridge.ts';
 import { buildMainWindowWebPreferences } from '../src/window-options.ts';
 
+test('AI 密钥桥仅提供保存、状态、移除与授权，不允许回读明文', async () => {
+  const calls:unknown[][]=[];
+  const bridge=createDesktopBridge({argv:[],fetchImpl:fetch,invokeIpc:async(...args)=>{calls.push(args);return {configured:true};},getRuntimeToken:async()=>'',subscribeToUpdateState:()=>()=>{}});
+  assert.deepEqual(Object.keys(bridge.ai),['saveKey','keyStatus','removeKey','authorize']);
+  await bridge.ai.saveKey('test-id','synthetic-key');
+  await bridge.ai.authorize('test-id');
+  assert.deepEqual(calls,[['hbs:ai:key','save','test-id','synthetic-key'],['hbs:ai:key','authorize','test-id']]);
+});
+
 test('resolveApiBaseUrl 与 resolveApiUrl 会正确拼接桌面 sidecar 地址', () => {
   const apiBaseUrl = resolveApiBaseUrl([
     'electron',

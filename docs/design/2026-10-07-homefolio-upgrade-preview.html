@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>家底儿 HomeFolio · 升级方案交互原型</title>
+  <style>
+    :root { color-scheme: light; --bg:#f5f7fb; --surface:#fff; --ink:#202940; --muted:#626e84; --line:#e1e6f0; --blue:#3567ed; --blue-text:#2454c7; --blue-soft:#edf2ff; --green:#087a59; --green-soft:#edf9f3; --red:#b52b49; --red-soft:#fff0f3; --amber:#8e5c0a; --amber-soft:#fff7e6; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+    ::selection { background:#dce6ff; color:var(--ink); }
+    button,input,select,textarea { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.5; }
+    :focus-visible { outline:3px solid var(--blue); outline-offset:3px; }
+    input,select,textarea { display:block; width:100%; color:var(--ink); background:var(--surface); border:1px solid #ccd4e3; border-radius:9px; padding:10px 12px; caret-color:var(--blue); }
+    textarea { min-height:126px; resize:vertical; }
+    input[type=checkbox] { display:inline-block; width:18px; height:18px; accent-color:var(--blue); }
+    label { display:block; font-weight:500; }
+    label small { display:block; font-weight:400; color:var(--muted); margin-top:5px; }
+    h1,h2,h3,p { margin:0; }
+    h1 { font-size:27px; line-height:1.35; letter-spacing:-.025em; text-wrap:balance; }
+    h2 { font-size:17px; }
+    h3 { font-size:15px; }
+    p { max-width:75ch; }
+    svg { display:block; }
+    .muted { color:var(--muted); }
+    .small { font-size:12px; }
+    .positive { color:var(--green); }
+    .negative { color:var(--red); }
+    .number { font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .shell { display:grid; grid-template-columns:256px minmax(0,1fr); min-height:100vh; }
+    aside { position:sticky; top:0; height:100vh; padding:28px 18px; background:var(--surface); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:30px; }
+    .brand { display:flex; align-items:center; gap:12px; padding:0 10px; }
+    .brand strong { display:block; font-size:21px; letter-spacing:-.02em; }
+    .brand span { display:block; color:var(--muted); font-size:12px; }
+    .brand svg { width:42px; height:42px; flex-shrink:0; }
+    nav { display:grid; gap:6px; }
+    .nav-button { display:flex; gap:12px; align-items:center; min-height:46px; width:100%; border:0; border-radius:12px; background:transparent; color:var(--muted); padding:10px 14px; text-align:left; }
+    .nav-button svg { width:19px; height:19px; }
+    .nav-button[aria-current=page] { background:var(--blue-soft); color:var(--blue-text); font-weight:600; }
+    .nav-button:not(:disabled):hover { background:var(--blue-soft); }
+    .sidebar-note { margin-top:auto; padding:14px 10px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+    main { min-width:0; padding:30px 36px 70px; max-width:1500px; width:100%; margin:0 auto; }
+    .demo-banner { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#345084; background:var(--blue-soft); border-radius:10px; padding:11px 16px; margin-bottom:27px; font-size:12px; }
+    .demo-banner a { color:inherit; text-underline-offset:3px; }
+    .page-heading,.section-heading { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-bottom:23px; }
+    .page-heading p { margin-top:8px; color:var(--muted); }
+    .actions,.filters,.tabs,.chips { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+    .button { min-height:42px; border:1px solid var(--line); border-radius:10px; padding:9px 15px; background:var(--surface); color:var(--ink); }
+    .button:hover { background:#f0f3fa; }
+    .button.primary { background:var(--blue); border-color:var(--blue); color:white; }
+    .button.primary:hover { background:#2856d2; }
+    .button.quiet { border:0; background:transparent; color:var(--blue-text); padding:7px 10px; }
+    .tabs { margin:0 0 23px; border-bottom:1px solid var(--line); gap:25px; }
+    .tab { min-height:44px; padding:9px 2px 12px; color:var(--muted); background:none; border:0; border-bottom:2px solid transparent; }
+    .tab.active { color:var(--blue-text); border-bottom-color:var(--blue); font-weight:600; }
+    .chip { border:1px solid var(--line); background:var(--surface); border-radius:8px; min-height:38px; padding:7px 12px; color:var(--muted); }
+    .chip[aria-pressed=true] { color:var(--blue-text); background:var(--blue-soft); border-color:#b3c6fb; }
+    .filters { padding:15px 0 22px; gap:18px; }
+    .filters label { font-size:12px; color:var(--muted); }
+    .filters select,.filters input { margin-top:5px; width:auto; min-width:115px; padding:7px 10px; }
+    .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:22px; }
+    .stat { padding:19px 22px; background:var(--surface); border:1px solid var(--line); border-radius:14px; }
+    .stat strong { display:block; font-size:27px; line-height:1.3; margin:8px 0; letter-spacing:-.02em; }
+    .panel { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:23px; margin-bottom:20px; min-width:0; }
+    .panel .section-heading { margin-bottom:16px; }
+    .table-wrap { overflow-x:auto; }
+    table { border-collapse:collapse; width:100%; }
+    th { color:var(--muted); font-size:12px; font-weight:500; text-align:left; padding:12px 10px; background:#f8f9fc; white-space:nowrap; }
+    td { padding:17px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+    tr:last-child td { border-bottom:0; }
+    td .muted.small { display:block; }
+    .badge { display:inline-block; font-size:12px; padding:3px 8px; border-radius:6px; background:var(--blue-soft); color:#2454c7; white-space:nowrap; }
+    .badge.green { background:var(--green-soft); color:var(--green); }
+    .badge.red { background:var(--red-soft); color:var(--red); }
+    .badge.amber { background:var(--amber-soft); color:var(--amber); }
+    .notice { padding:13px 16px; background:#f1f4f9; border-radius:10px; color:var(--muted); font-size:13px; margin:17px 0; }
+    .notice.warning { background:var(--amber-soft); color:var(--amber); }
+    .split { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:20px; align-items:start; }
+    .chart-split { display:grid; grid-template-columns:minmax(0,8fr) minmax(0,4fr); gap:20px; }
+    .chart-split .panel { height:100%; }
+    .bars { height:214px; padding:22px 8px 0; display:flex; gap:22px; align-items:flex-end; border-bottom:1px solid var(--line); }
+    .bar-group { height:100%; flex:1; display:flex; align-items:flex-end; justify-content:center; gap:5px; position:relative; padding-bottom:24px; }
+    .bar { width:23%; max-width:32px; border-radius:4px 4px 0 0; background:var(--blue); }
+    .bar.expense { background:#8193b9; }
+    .bar-group span { position:absolute; bottom:0; font-size:12px; color:var(--muted); }
+    .legend { display:flex; gap:20px; padding-top:14px; font-size:12px; color:var(--muted); }
+    .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; background:var(--blue); margin-right:7px; }
+    .legend i.expense { background:#8193b9; }
+    .contribution { margin:14px 0; }
+    .contribution div { display:flex; justify-content:space-between; font-size:13px; gap:15px; }
+    .track { height:7px; border-radius:4px; background:#f1f3f8; margin-top:7px; overflow:hidden; }
+    .track span { display:block; height:100%; background:var(--blue); border-radius:4px; }
+    .flow-wrap { margin-top:20px; }
+    .flow-wrap svg { width:100%; height:auto; }
+    .flow-wrap text { font-family:inherit; font-size:13px; fill:var(--ink); }
+    .upload { border:1px dashed #a9b7d2; border-radius:12px; padding:36px 20px; text-align:center; background:#fafbfe; }
+    .upload svg { width:40px; margin:0 auto 13px; color:var(--blue); }
+    .upload p { margin:8px auto 20px; color:var(--muted); font-size:13px; }
+    .fields { display:grid; gap:17px; }
+    .fields label>input,.fields label>select,.fields label>textarea { margin-top:6px; }
+    .two { display:grid; grid-template-columns:1fr 1fr; gap:15px; }
+    .file-list { display:grid; gap:10px; margin-top:20px; }
+    .file-row { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
+    .file-row>div { flex:1; min-width:0; overflow-wrap:anywhere; }
+    .file-row img { width:50px; height:58px; object-fit:contain; border:1px solid var(--line); border-radius:6px; }
+    .file-icon { flex-shrink:0; width:44px; height:51px; border:1px solid var(--line); border-radius:6px; background:#f0f4ff; display:grid; place-items:center; color:var(--blue); font-size:11px; }
+    .stepper { display:flex; flex-wrap:wrap; gap:20px; font-size:13px; color:var(--muted); margin-bottom:23px; }
+    .stepper strong { color:var(--blue); }
+    .preview-grid { display:grid; grid-template-columns:minmax(190px,3fr) minmax(0,7fr); gap:20px; }
+    .preview-grid td:has(input[type=number]) { white-space:normal; min-width:130px; }
+    .preview-grid td:has(input[type=number]) input { max-width:150px; margin-top:6px; }
+    .source-paper { border:1px solid var(--line); background:#fbfcff; padding:20px 14px; margin-top:20px; }
+    .source-paper .source-line { padding:15px 0; border-bottom:1px solid var(--line); display:flex; flex-direction:column; }
+    .source-line.marked { background:#edf2ff; padding:14px 8px; }
+    .source-paper strong { font-size:18px; }
+    .commit-bar { position:sticky; bottom:14px; background:var(--surface); border:1px solid #cbd5eb; border-radius:12px; padding:15px 20px; display:flex; justify-content:space-between; align-items:center; gap:20px; margin-top:20px; }
+    .provider-layout { display:grid; grid-template-columns:230px minmax(0,1fr); gap:24px; }
+    .provider-list { display:grid; gap:8px; align-content:start; }
+    .provider-option { padding:14px; border:1px solid var(--line); background:#fff; border-radius:9px; text-align:left; min-height:70px; }
+    .provider-option.active { border-color:#9db9ff; background:var(--blue-soft); }
+    .provider-option strong,.provider-option small { display:block; }
+    .provider-option small { margin-top:3px; color:var(--muted); }
+    dialog { padding:0; width:min(590px,100vw); max-width:100vw; height:100dvh; max-height:100dvh; margin:0 0 0 auto; border:0; color:var(--ink); background:white; }
+    dialog::backdrop { background:rgba(20,31,53,.3); }
+    dialog form { height:100%; display:flex; flex-direction:column; }
+    .drawer-head { padding:24px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:20px; }
+    .drawer-body { padding:24px; overflow:auto; flex:1; }
+    .drawer-footer { padding:18px 24px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:10px; }
+    #toast { position:fixed; bottom:25px; left:50%; transform:translateX(-50%); z-index:5; max-width:calc(100% - 32px); background:#24314d; color:#fff; padding:13px 20px; border-radius:10px; box-shadow:0 5px 20px #16233d22; }
+    [hidden] { display:none!important; }
+    @media(max-width:1120px) { main { padding:25px 22px 60px; } .shell { grid-template-columns:216px minmax(0,1fr); } .stats { gap:10px; } .stat { padding:16px; } .stat strong { font-size:23px; } .preview-grid,.chart-split { grid-template-columns:1fr; } .source-paper { display:flex; gap:15px; } .source-paper .source-line { flex:1; } }
+    @media(max-width:780px) { .shell { display:block; } aside { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); padding:15px 18px; gap:16px; } .brand { padding:0; } .brand strong { font-size:19px; } nav { display:flex; gap:4px; overflow-x:auto; } .nav-button { width:auto; white-space:nowrap; padding:8px 12px; min-height:42px; } .nav-button svg { display:none; } .nav-button:disabled,.sidebar-note { display:none; } main { padding:20px 16px 55px; } .demo-banner { align-items:flex-start; } .demo-banner a { display:none; } .page-heading { align-items:flex-start; flex-direction:column; gap:15px; } h1 { font-size:24px; } .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .split,.provider-layout,.two { grid-template-columns:1fr; } .provider-list { grid-template-columns:repeat(2,minmax(0,1fr)); } .panel { padding:18px; } .commit-bar { align-items:flex-start; flex-direction:column; } .tabs { gap:18px; flex-wrap:nowrap; overflow:auto; white-space:nowrap; } .source-paper { flex-direction:column; } .flow-wrap { overflow-x:auto; } .flow-wrap svg { min-width:650px; } td,th { padding:12px 8px; } .section-heading { align-items:flex-start; flex-wrap:wrap; } .filters { gap:12px; } .button { min-height:44px; } }
+    @media(max-width:780px) { .table-wrap { overflow:visible; } .table-wrap table,.table-wrap tbody { display:block; } .table-wrap thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } .table-wrap tbody tr { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:19px 0; border-bottom:1px solid var(--line); } .table-wrap tbody tr:last-child { border-bottom:0; } .table-wrap td { display:block; border:0; padding:0; min-width:0; overflow-wrap:anywhere; } .table-wrap td:first-child { grid-column:1 / -1; } .table-wrap td::before { content:attr(data-label); display:block; color:var(--muted); font-size:12px; margin-bottom:4px; } }
+    @media(prefers-reduced-motion:no-preference) { button { transition:background-color .15s ease-out; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand">
+        <svg viewBox="0 0 64 64" role="img" aria-label="沿用现有项目图标">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#fff" stroke="#e1e6f0"/>
+          <g transform="translate(32 32)">
+            <g transform="translate(4 -12) rotate(45)"><rect x="-10.5" y="-5" width="21" height="10" rx="5" fill="#2490f3"/></g>
+            <g transform="translate(-4 12) rotate(45)"><rect x="-10.5" y="-5" width="21" height="10" rx="5" fill="#2490f3"/></g>
+            <g transform="translate(-12 -4) rotate(-45)"><rect x="-10.5" y="-5" width="21" height="10" rx="5" fill="#0e1e3f"/></g>
+            <g transform="translate(12 4) rotate(-45)"><rect x="-10.5" y="-5" width="21" height="10" rx="5" fill="#0e1e3f"/></g>
+          </g>
+        </svg>
+        <div><strong>家底儿</strong><span>HomeFolio</span></div>
+      </div>
+      <nav aria-label="原型页面">
+        <button class="nav-button" disabled>总览 · 沿用现有页面</button>
+        <button class="nav-button" data-page="analytics">分析看板</button>
+        <button class="nav-button" disabled>资产负债 · 沿用现有页面</button>
+        <button class="nav-button" data-page="cashflow">现金流</button>
+        <button class="nav-button" disabled>成员 · 沿用现有页面</button>
+        <button class="nav-button" data-page="imports">数据导入</button>
+        <button class="nav-button" data-page="settings">设置</button>
+      </nav>
+      <div class="sidebar-note">方案评审原型<br>现有图标暂时保留。所有数据均为演示，不读取或写入真实账本。</div>
+    </aside>
+    <main>
+      <div class="demo-banner"><span>交互原型 · 可切换页面、成员、周期，体验新增与预检 · 不调用模型 / 不写入账本</span><span>完整方案另附文档</span></div>
+      <div id="screen"></div>
+    </main>
+  </div>
+  <dialog id="item-dialog" aria-labelledby="drawer-title">
+    <form id="item-form">
+      <div class="drawer-head"><h2 id="drawer-title">新增周期项目</h2><button type="button" class="button quiet" data-action="close-dialog">关闭</button></div>
+      <div class="drawer-body fields">
+        <div class="two"><label>收支方向<select name="direction"><option value="income">收入</option><option value="expense">支出</option></select></label><label>归属成员<select name="member"><option>自己</option><option>成员 B</option></select></label></div>
+        <label>项目名称<input name="name" required maxlength="80" placeholder="例如：工资、年度保险、旅游预算"></label>
+        <label>收支分类<select name="category"><option>工资</option><option>劳务 / 副业</option><option>奖金</option><option>居住</option><option>保险</option><option>其他</option></select><small>正式实现中分类随收入 / 支出切换，本原型仅示意字段。</small></label>
+        <div class="two"><label>每个周期的估算金额<input name="amount" type="number" min="0.01" step="0.01" required value="1200"></label><label>币种<select name="currency"><option>CNY</option></select><small>本原型只算 CNY，不模拟未验证汇率。</small></label></div>
+        <div class="two"><label>频率<select name="unit"><option value="month">月</option><option value="week">周</option><option value="year">年</option><option value="day">天</option></select></label><label>每隔几期<input name="interval" type="number" min="1" max="365" step="1" required value="3"><small>每 3 月 = 每季度</small></label></div>
+        <details><summary>更多设置 · 可选生效区间</summary><div class="two" style="margin-top:12px"><label>开始日期<input name="start" type="date"></label><label>结束日期<input name="end" type="date"></label></div><p class="muted small">默认当前生效，不要求填写精确的到账或扣款日期。原型不展开日历计划。</p></details>
+        <div class="notice" id="normalization-preview" aria-live="polite"></div>
+        <label>备注<textarea name="note" placeholder="可说明发生条件、金额是否为估算"></textarea></label>
+        <div class="notice">只记录大项估算，不要求每笔消费记账。不自动记流水，也不会修改资产余额。</div>
+      </div>
+      <div class="drawer-footer"><button type="button" class="button" data-action="close-dialog">取消</button><button class="button primary" type="submit">保存到演示列表</button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script>
+    // BEGIN_PREVIEW_MATH — display-only calculations; production uses backend Decimal.
+    function annualAmount(amount, unit, interval = 1) {
+      return amount * ({ day:365, week:52, month:12, year:1 }[unit] || 0) / interval;
+    }
+    function normalizedTotals(rows, members, grain) {
+      const divisor = grain === 'week' ? 52 : 12;
+      const active = rows.filter(row => row.active && members.includes(row.member));
+      const total = direction => active.filter(row => row.direction === direction)
+        .reduce((sum, row) => sum + annualAmount(row.amount, row.unit, row.interval) / divisor, 0);
+      const income = total('income'), expense = total('expense');
+      return { income, expense, balance:income - expense, rate:income > 0 ? (income - expense) / income * 100 : null };
+    }
+    function previewMathCheck() {
+      const close = (a,b) => Math.abs(a-b) < 0.000001;
+      if (!close(annualAmount(1200,'month',3)/12,400) || !close(annualAmount(24000,'year')/52,461.53846153846155)
+        || !close(annualAmount(500,'week')/12,2166.6666666666665) || annualAmount(999,'once') !== 0) throw Error('周期换算检查失败');
+      const result = normalizedTotals([{member:'A',active:true,direction:'income',amount:20000,unit:'month',interval:1},
+        {member:'B',active:true,direction:'expense',amount:1000,unit:'month',interval:1}],['A'],'month');
+      if (result.income !== 20000 || result.expense !== 0 || normalizedTotals([],[],'month').rate !== null) throw Error('成员汇总检查失败');
+      return true;
+    }
+    previewMathCheck();
+    // END_PREVIEW_MATH
+    const state = { page:'cashflow', grain:'month', members:['自己','成员 B'], importTab:'ai', domain:'assets', review:false, provider:'DeepSeek', selected:[true,false,false], resolved:false, target:'', newCategory:false, amounts:{assets:90000,cashflow:22000}, confirmed:false, files:[] };
+    const rules = [
+      {id:1,name:'工资',member:'自己',category:'工资',direction:'income',amount:20000,unit:'month',interval:1,active:true},
+      {id:2,name:'工资',member:'成员 B',category:'工资',direction:'income',amount:15000,unit:'month',interval:1,active:true},
+      {id:3,name:'咨询收入',member:'自己',category:'劳务 / 副业',direction:'income',amount:5000,unit:'month',interval:3,active:true},
+      {id:4,name:'年度奖金',member:'自己',category:'奖金',direction:'income',amount:24000,unit:'year',interval:1,active:true},
+      {id:5,name:'房租',member:'自己',category:'居住',direction:'expense',amount:6500,unit:'month',interval:1,active:true},
+      {id:6,name:'日常生活',member:'成员 B',category:'餐饮日用',direction:'expense',amount:3500,unit:'month',interval:1,active:true},
+      {id:7,name:'年度保险',member:'自己',category:'保险',direction:'expense',amount:4800,unit:'year',interval:1,active:true},
+      {id:8,name:'软件订阅',member:'成员 B',category:'订阅',direction:'expense',amount:180,unit:'month',interval:1,active:true}
+    ];
+    const money = amount => new Intl.NumberFormat('zh-CN',{style:'currency',currency:'CNY',minimumFractionDigits:2}).format(amount);
+    const esc = value => String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    const unitLabel = () => state.grain === 'week' ? '周' : '月';
+    const frequency = row => `每${row.interval === 1 ? '' : row.interval}${{month:'月',week:'周',year:'年',day:'天'}[row.unit]}`;
+    const heading = (title,desc,actions='') => `<div class="page-heading"><div><h1>${title}</h1><p>${desc}</p></div><div class="actions">${actions}</div></div>`;
+    const filters = () => `<div class="filters"><div><div class="muted small">归属成员 · 可多选</div><div class="chips" style="margin-top:5px">${['自己','成员 B'].map(member=>`<button class="chip" data-member="${member}" aria-pressed="${state.members.includes(member)}">${member}</button>`).join('')}</div></div><label>均摊维度<select id="grain"><option value="month" ${state.grain==='month'?'selected':''}>预计月均</option><option value="week" ${state.grain==='week'?'selected':''}>预计周均</option></select></label><div><span class="muted small">估值日 / 基准币</span><div>2026-10-07 · CNY</div></div><span class="badge">大项估算 · 非逐笔记账</span></div>`;
+    function metrics() {
+      const t = normalizedTotals(rules,state.members,state.grain);
+      return `<div class="stats">${[['预计收入',money(t.income),'positive'],['预计支出',money(t.expense),''],['预计结余',money(t.balance),t.balance<0?'negative':'positive'],['预计结余率',t.rate===null?'—':t.rate.toFixed(1)+'%','']].map(([label,value,tone])=>`<div class="stat"><span class="muted">${label}</span><strong class="number ${tone}">${value}</strong><span class="small muted">${label.includes('率')?'（收入 − 支出）/ 收入':`CNY / ${unitLabel()} · 估算均摊`}</span></div>`).join('')}</div>`;
+    }
+    function cashflowPage() {
+      const rows = rules.filter(row=>state.members.includes(row.member));
+      return heading('现金流','记录工资、房租、保险等大项估算，不要求每笔收支记账。','<button class="button" data-action="cashflow-import">导入收支</button><button class="button primary" data-action="add-item">新增项目</button>')+
+        filters()+metrics()+`<section class="panel"><div class="section-heading"><h2>收支估算项目 <span class="muted small">${rows.length} 项</span></h2><span class="small muted">填每个周期的金额，系统统一换算</span></div><div class="table-wrap"><table><thead><tr><th>项目 / 分类</th><th>成员</th><th>每期估算原币金额</th><th>频率</th><th>预计${unitLabel()}均 · CNY</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows.map(row=>`<tr><td><strong>${esc(row.name)}</strong><span class="muted small">${row.direction==='income'?'收入':'支出'} · ${esc(row.category)}</span></td><td>${esc(row.member)}</td><td class="number">${money(row.amount)}<span class="muted small">CNY / 周期</span></td><td>${frequency(row)}</td><td class="number">${row.active?money(annualAmount(row.amount,row.unit,row.interval)/(state.grain==='week'?52:12)):'—'}</td><td><span class="badge ${row.active?'green':''}">${row.active?'生效中':'已暂停'}</span></td><td><button class="button quiet" data-toggle-rule="${row.id}">${row.active?'暂停':'恢复'}</button></td></tr>`).join('')||'<tr><td colspan="7">未选择成员。请选择至少一个成员查看项目。</td></tr>'}</tbody></table></div></section><div class="notice">预计月均 = 年化估算 / 12，预计周均 = 年化估算 / 52。不要求实际流水、到账确认或精确发生日；不自动修改资产余额。</div>`;
+    }
+    function analyticsPage() {
+      const t = normalizedTotals(rules,state.members,state.grain);
+      const expenses = rules.filter(row=>row.active&&row.direction==='expense'&&state.members.includes(row.member));
+      const max = Math.max(t.income,t.expense,1);
+      const incomes = rules.filter(row=>row.active&&row.direction==='income'&&state.members.includes(row.member));
+      const left = incomes.length ? incomes.map((row,index)=>({name:row.name,value:annualAmount(row.amount,row.unit,row.interval)/(state.grain==='week'?52:12),y:36+index*55})) : [];
+      const flowHeight=Math.max(290,left.length*55+60),deficitY=Math.max(250,left.length*55+35);
+      const right = [{name:'支出',value:t.expense,y:45},{name:t.balance>=0?'预计结余':'资金缺口',value:Math.abs(t.balance),y:185}];
+      return heading('分析看板','资产看存量，现金流看流入、流出和结余。')+`<div class="tabs"><button class="tab" disabled>整体概览</button><button class="tab" disabled>风险与配置</button><button class="tab" disabled>币种总览</button><button class="tab active" aria-pressed="true">现金流</button></div>`+filters()+metrics()+
+        `<div class="chart-split"><section class="panel"><div class="section-heading"><h2>收支对比</h2><span class="badge">大项估算 · 均摊</span></div><p class="muted small">按当前收支项目估算，不使用这些数字伪造已经发生的历史流水。</p><div class="bars">${[['收入',t.income,''],['支出',t.expense,'expense'],['结余',t.balance,t.balance<0?'expense':'']].map(([label,value,tone])=>`<div class="bar-group"><div class="bar ${tone}" style="height:${Math.abs(value)/max*87}%" title="${label} ${money(value)}"></div><span>${label} ${money(value)}</span></div>`).join('')}</div><div class="legend"><span><i></i>预计收入 / 正结余</span><span><i class="expense"></i>预计支出 / 缺口</span></div></section>
+        <section class="panel"><div class="section-heading"><h2>支出分类贡献</h2></div>${expenses.map(row=>`<div class="contribution"><div><span>${esc(row.category)}</span><span class="number">${money(annualAmount(row.amount,row.unit,row.interval)/(state.grain==='week'?52:12))}</span></div><div class="track"><span style="width:${annualAmount(row.amount,row.unit,row.interval)/(state.grain==='week'?52:12)/Math.max(t.expense,1)*100}%"></span></div></div>`).join('')||'<p class="muted">暂无支出项目。</p>'}<div class="notice">点击分类后联动项目明细。原型展示结构，正式功能复用 ECharts。</div></section></div>
+        <section class="panel" style="margin-top:20px"><div class="section-heading"><div><h2>现金流结构</h2><p class="muted small">收入来源 → 所选成员汇总 → 支出与结余；不推断每笔钱的真实去向。</p></div><span class="badge">CNY / ${unitLabel()}</span></div><div class="flow-wrap"><svg viewBox="0 0 880 ${flowHeight}" role="img" aria-label="预计收入汇总后分配到支出和结余，流线宽度仅为原型示意">${left.map(item=>`<path d="M175 ${item.y+9} C330 ${item.y+9} 295 140 410 140" fill="none" stroke="#a8c0fa" stroke-width="${Math.max(3,item.value/Math.max(t.income,1)*82)}" opacity=".55"/><rect x="163" y="${item.y}" width="12" height="19" rx="3" fill="#3567ed"/><text x="150" y="${item.y+7}" text-anchor="end">${esc(item.name)}</text><text x="150" y="${item.y+25}" text-anchor="end">${money(item.value)}</text>`).join('')}
+        ${t.balance<0?`<path d="M175 ${deficitY} C300 ${deficitY} 315 170 410 170" fill="none" stroke="#edc57c" stroke-width="22"/><text x="150" y="${deficitY-3}" text-anchor="end">预计资金缺口</text><text x="150" y="${deficitY+18}" text-anchor="end">${money(-t.balance)}</text>`:''}
+        <rect x="410" y="82" width="22" height="133" rx="4" fill="#536c9d"/><text x="421" y="245" text-anchor="middle">${esc(state.members.join(' + ')||'未选择成员')}</text><text x="421" y="266" text-anchor="middle">汇总，不按人数平均</text>
+        ${right.filter(item=>item.value>0&&(t.balance>=0||item.name==='支出')).map((item,index)=>`<path d="M432 145 C550 145 550 ${item.y+23} 695 ${item.y+23}" fill="none" stroke="${index===0?'#b4c2db':'#8dd1b6'}" stroke-width="${Math.max(5,item.value/max*88)}" opacity=".55"/><rect x="695" y="${item.y}" width="12" height="46" rx="3" fill="${index===0?'#8193b9':'#087a59'}"/><text x="724" y="${item.y+15}">${item.name}</text><text x="724" y="${item.y+36}">${money(item.value)}</text>`).join('')}</svg></div></section>`;
+    }
+    function importsPage() {
+      const cashflow=state.domain==='cashflow';
+      let body = '';
+      if (state.importTab==='csv') body = `<section class="panel fields"><h2>选择明确的数据模板</h2><div class="two"><label>数据领域<select id="csv-domain"><option value="assets" ${cashflow?'':'selected'}>资产负债 · 兼容原模板</option><option value="cashflow" ${cashflow?'selected':''}>现金流估算项目</option></select></label><label>CSV 文件<input type="file" accept=".csv" id="csv-file"></label></div><p class="muted">资产模板保留原有列；现金流使用频率、估算金额等独立字段。预检与 AI 草稿使用同一套差异确认。</p><div class="actions"><button class="button" data-action="csv-template">查看模板列</button><button class="button primary" data-action="csv-preview">查看预检示例</button></div></section>`;
+      else if (state.importTab==='logs') body = `<section class="panel"><h2>可追溯的导入记录</h2><div class="table-wrap"><table><thead><tr><th>时间</th><th>来源</th><th>领域</th><th>变更</th><th>结果</th></tr></thead><tbody><tr><td>2026-10-07 10:30 · 示例</td><td>AI 图片</td><td>资产负债</td><td>更新 1 项 / 新增 1 项</td><td><span class="badge green">成功</span></td></tr></tbody></table></div><div class="notice">正式记录可回看每项 before / after。原始图片默认不长期保存，API Key 永不进入审计和备份。</div></section>`;
+      else if (state.review) body = reviewPage();
+      else body = `<div class="stepper"><strong>1 上传资料</strong><span>2 识别整理</span><span>3 核对变更</span><span>4 确认结果</span></div><div class="split"><section class="panel"><div class="section-heading"><h2>截图与文案</h2><span class="muted small">可批量上传</span></div><div class="upload"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 25v8h24v-8M20 28V7M12 15l8-8 8 8"/></svg><h3>${cashflow?'上传收支估算资料，也可只填说明':'上传账户或持仓截图'}</h3><p>${cashflow?'列出工资、保险、旅游等大项的估算金额与频率，不需要逐笔流水。':'建议同一天的数据；总览与明细会交叉核查，避免重复累计。'}</p><label class="button" style="display:inline-block">选择图片<input id="images" type="file" accept="image/png,image/jpeg,image/webp" multiple style="display:block;margin-top:10px"></label></div><div class="file-list">${state.files.length?state.files.map((file,index)=>`<div class="file-row"><img src="${esc(file.url)}" alt="本地图片预览"><div><strong>${esc(file.name)}</strong><div class="muted small">只在本机预览，不上传</div></div><button class="button quiet" data-remove-file="${index}">移除</button></div>`).join(''):`<div class="file-row"><span class="file-icon">示例</span><div><strong>${cashflow?'工资、副业、年度旅游预算':'银行余额、券商持仓'} · 演示资料</strong><div class="muted small">未选择文件时也可查看识别后的差异示例</div></div></div>`}</div></section>
+        <section class="panel fields"><h2>这次如何整理？</h2><div class="two"><label>数据领域<select id="import-domain"><option value="assets" ${cashflow?'':'selected'}>资产负债</option><option value="cashflow" ${cashflow?'selected':''}>现金流 · 大项估算</option></select></label><label>默认成员<select><option>自己</option><option>成员 B</option></select></label></div><label>观察日期<input type="date" value="2026-10-07"></label><label>更新模式<select><option>按已有明细条目更新 · 推荐</option>${cashflow?'':'<option>按成员 + 分类 + 币种汇总 · 需指定目标</option>'}</select></label><label>说明<textarea id="instructions">${cashflow?'自己的工资估算改为每月 22,000 元，副业估算每季度 9,000 元，新增每年 12,000 元的旅游预算。其他旧估算项目不动。':'请更新自己的资产。金额以截图当前市值为准，纳指 ETF 需要核对目标条目，保留原有目标占比。没有出现在截图中的旧条目不动。'}</textarea></label><label>识别服务<select><option>DeepSeek · 图片模型待验证</option><option>OpenAI · 待配置</option><option>Gemini · 待配置</option><option>Anthropic · 待配置</option><option>自定义 · 待配置</option></select></label><div class="notice">正式功能会先告知将发送的图片、说明和相关分类 / 条目；只在用户点击识别后发送给所选服务。本原型不会发送任何资料。</div><button class="button primary" data-action="recognize-demo">查看${cashflow?'收支估算':'资产更新'}预检示例</button></section></div>`;
+      return heading('数据导入','上传资料、核对差异、确认更新，在应用内完成整个流程。','<button class="button" data-page="settings">配置 AI 服务</button>')+`<div class="tabs">${[['ai','AI 截图更新'],['csv','CSV 导入'],['logs','导入记录']].map(([key,label])=>`<button class="tab ${state.importTab===key?'active':''}" aria-pressed="${state.importTab===key}" data-import-tab="${key}">${label}</button>`).join('')}</div>`+body;
+    }
+    function reviewPage() {
+      const cashflow=state.domain==='cashflow', first=cashflow?'工资估算':'银行活期', ambiguous=cashflow?'副业收入估算':'纳指 ETF', added=cashflow?'年度旅游预算':'短债基金';
+      const before=cashflow?20000:80000,amount=state.amounts[state.domain],currency=cashflow?'CNY':'USD';
+      if (state.confirmed) return `<section class="panel"><h2>演示确认完成</h2><p style="margin-top:12px">已确认 ${state.selected.filter(Boolean).length} 项。真实产品在这里完成事务提交、审计记录与分析缓存刷新；本原型没有写入任何数据。</p><div class="notice">${cashflow?'未提及的旧收支估算保持不变，不生成实际流水。':'截图未出现的既有资产保持原值，已有目标占比保持不变。'}</div><button class="button" data-action="back-upload">返回上传资料</button></section>`;
+      const count = state.selected.filter(Boolean).length;
+      return `<div class="stepper"><span>1 上传资料</span><span>2 识别整理</span><strong>3 核对变更</strong><span>4 确认结果</span></div><div class="notice warning">${cashflow?'收支估算':'资产更新'}演示草稿：${ambiguous}有两个候选目标。未确认行默认不提交，可以先确认${first}，或手动解决待确认项。</div><div class="preview-grid"><section class="panel"><h2>原始资料与证据</h2><p class="muted small">以下是人工构造的来源示意，不是 AI 识别结果。</p><div class="source-paper"><div class="source-line marked"><span>${first}</span><strong>${money(cashflow?22000:90000)}</strong><span class="muted small">${cashflow?'CNY / 月 · 估算':'2026-10-07 · CNY'}</span></div><div class="source-line"><span>${ambiguous}</span><strong>${cashflow?'¥9,000.00':'US$15,000.00'}</strong><span class="muted small">${cashflow?'CNY / 每3月':'USD'} · 目标行需选择</span></div><div class="source-line"><span>${added}</span><strong>${cashflow?'¥12,000.00':'US$2,000.00'}</strong><span class="muted small">${cashflow?'每年 · 预计月均 ¥1,000':''}</span></div></div></section><section class="panel"><div class="section-heading"><h2>本次变更</h2><span class="small muted">选择 ${count} 项 · 待确认 ${Number(!state.resolved)+Number(!state.newCategory)} 项</span></div><div class="table-wrap"><table><thead><tr><th>提交</th><th>条目 / 动作</th><th>原金额</th><th>新金额</th><th>状态 / 处理</th></tr></thead><tbody>
+        <tr><td><input type="checkbox" aria-label="提交${first}更新" data-select-row="0" ${state.selected[0]?'checked':''}></td><td><strong>${first}</strong><span class="muted small">更新 · 自己 / ${cashflow?'工资':'现金'}</span></td><td class="number">CNY ${before.toLocaleString('zh-CN')}</td><td class="number"><label class="small">CNY · 可编辑<input id="bank-amount" aria-label="${first}新金额" type="number" value="${amount}" min="0.01" step="0.01" style="min-width:100px"></label><span class="muted small">${amount-before>=0?'+':''}${amount-before} · ${cashflow?'每月':'占比不变'}</span></td><td><span class="badge green">已匹配</span></td></tr>
+        <tr><td><input type="checkbox" aria-label="提交${ambiguous}更新" data-select-row="1" ${state.selected[1]?'checked':''} ${state.resolved?'':'disabled'}></td><td><strong>${ambiguous}</strong><span class="muted small">${state.resolved?'更新 · 已确认 ID':'待确认 · 2 个候选'}</span></td><td class="number">${state.resolved?(cashflow?(state.target==='main'?'CNY 6,000':'CNY 4,000'):(state.target==='main'?'USD 12,000':'USD 6,000')):'需要选择'}</td><td class="number">${cashflow?'CNY 9,000':'USD 15,000'}${cashflow?'<span class="muted small">每3月 · 月均 ¥3,000</span>':''}</td><td><label class="small">目标条目<select id="match-target"><option value="">请选择目标</option><option value="main" ${state.target==='main'?'selected':''}>${cashflow?'副业 · 劳务 · CNY 6,000 / 季度':'纳指 · 券商 A · USD 12,000'}</option><option value="other" ${state.target==='other'?'selected':''}>${cashflow?'副业 · 经营 · CNY 4,000 / 季度':'纳指 · 券商 B · USD 6,000'}</option></select></label></td></tr>
+        <tr><td><input type="checkbox" aria-label="提交${added}新增" data-select-row="2" ${state.selected[2]?'checked':''} ${state.newCategory?'':'disabled'}></td><td><strong>${added}</strong><span class="muted small">建议新增 · 自己</span></td><td>—</td><td class="number">${cashflow?'CNY 12,000':'USD 2,000'}${cashflow?'<span class="muted small">每年 · 月均 ¥1,000</span>':''}</td><td><label class="small">分类<select id="new-category"><option value="">请选择分类</option><option value="${cashflow?'expense-other':'bond'}">${cashflow?'支出 / 其他':'资产 / 投资 / 债券'}</option></select></label></td></tr>
+        <tr><td>—</td><td><strong>已有保险${cashflow?'估算':'资产'}</strong><span class="muted small">不参与本次更新</span></td><td colspan="2">资料未提及 · 保持原值</td><td><span class="badge">不变</span></td></tr></tbody></table></div><div class="notice">只对同币种显示金额差异，不把 CNY 与 USD 原币数字相加。人工修改后，正式流程会重新预检并核对账本版本。</div></section></div><div class="commit-bar"><span class="small muted">已选 ${count} 项；未选择的待确认项不会更新。</span><div class="actions"><button class="button" data-action="back-upload">返回修改</button><button class="button primary" data-action="confirm-demo" ${count?'':'disabled'}>确认更新 ${count} 项（演示）</button></div></div>`;
+    }
+    function settingsPage() {
+      const custom = state.provider==='自定义';
+      return heading('设置','统一管理财务口径、软件更新和 AI 识别服务。')+`<div class="tabs"><button class="tab" disabled>全局设置</button><button class="tab active" aria-pressed="true">AI 识别</button><button class="tab" disabled>软件更新</button><button class="tab" disabled>迁移备份</button></div><section class="panel"><div class="section-heading"><div><h2>AI 服务</h2><p class="muted small">使用你自己的 API Key。连接成功与图片能力验证是两件不同的事。</p></div></div><div class="provider-layout"><div class="provider-list">${['DeepSeek','OpenAI','Google Gemini','Anthropic','自定义'].map(provider=>`<button class="provider-option ${state.provider===provider?'active':''}" aria-pressed="${state.provider===provider}" data-provider="${provider}"><strong>${provider}</strong><small>${provider==='DeepSeek'?'图片能力按具体模型验证':'未配置 · 演示选项'}</small></button>`).join('')}</div><div class="fields"><label>配置名称<input value="${esc(state.provider)} · 我的识别服务"></label><label>API Base URL<input id="provider-url" value="${custom?'':state.provider==='DeepSeek'?'https://api.deepseek.com':state.provider==='OpenAI'?'https://api.openai.com/v1':state.provider==='Google Gemini'?'https://generativelanguage.googleapis.com/v1beta':'https://api.anthropic.com'}" placeholder="https://your-provider.example/v1"><small>远程使用 HTTPS；自定义地址需要选择兼容协议。</small></label><label>API Key<input type="password" id="provider-key" autocomplete="off" placeholder="请勿在原型中填入真实密钥"><small>正式桌面版主进程加密保存；不会出现在备份、日志或账本中。</small></label><div class="two"><label>协议<select id="provider-protocol"><option>${state.provider==='Google Gemini'?'Gemini generateContent':state.provider==='Anthropic'?'Anthropic Messages':'OpenAI Responses'}</option>${custom?'<option>OpenAI Chat Completions</option>':''}</select></label><label>模型 ID<input id="provider-model" value="${state.provider==='DeepSeek'?'deepseek-flash':''}" placeholder="输入可用的模型 ID"><small>不按厂商名字猜测是否支持图片。</small></label></div><div class="notice">模型能力状态：<strong>未进行真实测试</strong>。此原型不发送请求、不保存密钥。正式功能可读取模型信息，并用不含隐私的测试图验证。</div><div class="actions"><button class="button" data-action="test-provider">测试连接</button><button class="button" data-action="test-image">验证图片能力</button><button class="button primary" data-action="save-provider">保存配置（演示）</button></div></div></div></section><div class="notice">上传资料前会明确告知 Provider、模型以及本次发送的数据范围。自定义不是任意接口协议：一期支持 OpenAI-compatible Responses / Chat Completions。</div>`;
+    }
+    function render() {
+      const screen=document.getElementById('screen'), active=document.activeElement;
+      const focusAttribute=['data-member','data-select-row','data-provider','data-import-tab'].find(attribute=>active?.hasAttribute(attribute));
+      const focusSelector=screen.contains(active)?(active.id?`#${CSS.escape(active.id)}`:focusAttribute?`[${focusAttribute}="${CSS.escape(active.getAttribute(focusAttribute))}"]`:null):null;
+      document.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-current',button.dataset.page===state.page?'page':'false'));
+      screen.innerHTML = ({cashflow:cashflowPage,analytics:analyticsPage,imports:importsPage,settings:settingsPage}[state.page])();
+      const category = document.getElementById('new-category');
+      if (category && state.newCategory) category.value=state.domain==='cashflow'?'expense-other':'bond';
+      screen.querySelectorAll('table').forEach(table=>{
+        const headers=Array.from(table.querySelectorAll('thead th'),header=>header.textContent);
+        table.querySelectorAll('tbody tr').forEach(row=>{let column=0; Array.from(row.children).forEach(cell=>{cell.dataset.label=headers[column]||''; column+=cell.colSpan;});});
+      });
+      if(focusSelector) screen.querySelector(focusSelector)?.focus({preventScroll:true});
+    }
+    function chooseImportDomain(domain) {
+      state.domain=domain; state.selected=[true,false,false]; state.resolved=false; state.target=''; state.newCategory=false; state.confirmed=false;
+    }
+    let toastTimer;
+    function toast(message) {
+      const element = document.getElementById('toast');
+      element.textContent=message; element.hidden=false;
+      clearTimeout(toastTimer); toastTimer=setTimeout(()=>{element.hidden=true;},6000);
+    }
+    document.addEventListener('click',event=>{
+      const button = event.target.closest('button'); if (!button || button.disabled) return;
+      if (button.dataset.page) { state.page=button.dataset.page; render(); window.scrollTo(0,0); }
+      if (button.dataset.member) { const member=button.dataset.member; state.members=state.members.includes(member)?state.members.filter(value=>value!==member):[...state.members,member]; render(); }
+      if (button.dataset.importTab) { state.importTab=button.dataset.importTab; state.review=false; render(); }
+      if (button.dataset.provider) { state.provider=button.dataset.provider; render(); }
+      if (button.dataset.toggleRule) { const row=rules.find(item=>item.id===Number(button.dataset.toggleRule)); row.active=!row.active; render(); toast('已改变演示项目状态，不影响真实账本。'); }
+      const action=button.dataset.action;
+      if (action==='cashflow-import') { chooseImportDomain('cashflow'); state.page='imports'; state.importTab='ai'; state.review=false; render(); }
+      if (action==='add-item') { document.getElementById('item-dialog').showModal(); updateFormPreview(); }
+      if (action==='close-dialog') document.getElementById('item-dialog').close();
+      if (action==='recognize-demo'||action==='csv-preview') { state.importTab='ai'; state.review=true; state.confirmed=false; render(); }
+      if (action==='csv-template') toast('估算模板：name, direction, member, category, amount_original, currency, frequency_unit, interval, note。');
+      if (action==='back-upload') { state.review=false; state.confirmed=false; render(); }
+      if (action==='confirm-demo') { if((state.selected[2]&&!state.newCategory)||(state.selected[1]&&!state.resolved)) { toast('存在未确认项，请先确认分类 / 目标条目或取消该行。'); return; } state.confirmed=true; render(); }
+      if (action==='test-provider'||action==='test-image') toast('原型不连接外部服务。正式实现会分别测试授权连通和图片结构化识别。');
+      if (action==='save-provider') { const url=document.getElementById('provider-url').value.trim(),model=document.getElementById('provider-model').value.trim(); if(!url||!model) { toast('请填写 Base URL 与模型 ID；任意 URL 和 Key 不足以确定 API 协议。'); return; } document.getElementById('provider-key').value=''; toast('演示配置检查通过，密钥已清空；没有保存或发送。'); }
+      if (button.dataset.removeFile!==undefined) { const [file]=state.files.splice(Number(button.dataset.removeFile),1); URL.revokeObjectURL(file.url); render(); }
+    });
+    document.addEventListener('change',event=>{
+      const element=event.target;
+      if(element.id==='grain') { state.grain=element.value; render(); }
+      if(element.dataset.selectRow!==undefined) { state.selected[Number(element.dataset.selectRow)]=element.checked; render(); }
+      if(element.id==='new-category') { state.newCategory=Boolean(element.value); state.selected[2]=state.newCategory; render(); }
+      if(element.id==='match-target') { state.target=element.value; state.resolved=Boolean(element.value); state.selected[1]=state.resolved; render(); }
+      if(element.id==='bank-amount') { const value=Number(element.value); if(!Number.isFinite(value)||value<=0) toast('金额必须大于零；不能把清仓或删除当成普通更新。'); else state.amounts[state.domain]=value; render(); }
+      if(element.id==='import-domain'||element.id==='csv-domain') { chooseImportDomain(element.value); render(); }
+      if(element.id==='images') { for(const file of element.files) { if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>10*1024*1024||state.files.length>=20) { toast('演示上传限 PNG/JPEG/WebP、单图 10 MB、最多 20 张。'); continue; } state.files.push({name:file.name,url:URL.createObjectURL(file)}); } render(); }
+    });
+    function updateFormPreview() {
+      const data=new FormData(document.getElementById('item-form'));
+      const annual=annualAmount(Number(data.get('amount')),data.get('unit'),Math.max(1,Number(data.get('interval'))));
+      document.getElementById('normalization-preview').textContent=`按当前周期：预计月均 ${money(annual/12)} / 预计周均 ${money(annual/52)}。正式保存由后端校验。`;
+    }
+    document.getElementById('item-form').addEventListener('input',updateFormPreview);
+    document.getElementById('item-form').addEventListener('submit',event=>{
+      event.preventDefault(); const data=new FormData(event.target);
+      if(!data.get('name').trim()) { toast('请输入非空的项目名称。'); return; }
+      if(data.get('end')&&data.get('start')&&data.get('end')<data.get('start')) { toast('结束日期不能早于生效日期。'); return; }
+      rules.push({id:rules.length+1,name:data.get('name').trim(),member:data.get('member'),category:data.get('category'),direction:data.get('direction'),amount:Number(data.get('amount')),unit:data.get('unit'),interval:Number(data.get('interval')),active:true});
+      document.getElementById('item-dialog').close(); state.page='cashflow'; render(); toast('已加入本页演示数据；刷新页面后恢复，不写真实账本。');
+    });
+    render();
+  </script>
+</body>
+</html>

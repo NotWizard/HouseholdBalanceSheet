@@ -92,6 +92,9 @@ export const ALL_HOLDING_DEPENDENT_QUERY_KEYS = [
 ] as const;
 
 export const SETTINGS_QUERY_KEYS = [
+  ['cashflow'] as const,
+  ['import-batches'] as const,
+  ['ai-providers'] as const,
   queryKeys.settings.all(),
   ...ALL_HOLDING_DEPENDENT_QUERY_KEYS,
 ] as const;
@@ -104,7 +107,7 @@ export const LIGHT_SETTINGS_QUERY_KEYS = [queryKeys.settings.all()] as const;
 
 export const HOLDINGS_QUERY_KEYS = [queryKeys.holdings.all()] as const;
 
-export const MEMBER_QUERY_KEYS = [queryKeys.members.all()] as const;
+export const MEMBER_QUERY_KEYS = [queryKeys.members.all(), ['cashflow'] as const] as const;
 
 export const MEMBER_HOLDING_RELATED_QUERY_KEYS = [
   queryKeys.members.all(),

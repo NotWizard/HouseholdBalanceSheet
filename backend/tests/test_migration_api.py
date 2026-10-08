@@ -204,21 +204,26 @@ def test_export_migration_returns_zip_with_required_entries():
     names, manifest, snapshots, payload = _read_zip_entries(response.content)
 
     assert names == [
+        'ai_settings.json',
+        'cashflow_categories.json',
+        'cashflow_items.ndjson',
         'daily_snapshots.ndjson',
         'family.json',
         'holdings.ndjson',
+        'import_audit.ndjson',
         'manifest.json',
         'members.json',
         'settings.json',
     ]
     assert manifest['package_type'] == 'ham_migration'
-    assert manifest['schema_version'] == 1
+    assert manifest['schema_version'] == 2
     assert [domain['name'] for domain in manifest['domains']] == [
         'family',
         'settings',
         'members',
         'holdings',
         'daily_snapshots',
+        'cashflow_categories', 'cashflow_items', 'import_audit', 'ai_settings',
     ]
     assert payload['members'][0]['name'] == 'Alice'
     assert len(snapshots) >= 1
@@ -530,3 +535,44 @@ def test_category_path_resolver_preserves_graduated_error_messages():
 
         l1, l2, l3 = resolve('asset', '现金存款类', '银行存款', '活期')
         assert (l1.level, l2.level, l3.level) == (1, 2, 3)
+
+
+def test_v2_cashflows_audit_and_drafts_restore_and_v1_remains_compatible():
+    from app.services.cashflow_service import CashflowService
+    from app.services.import_batch_service import ImportBatchService
+    from app.services.member_service import MemberService
+    from app.models.ai_import import ImportBatch, ImportChange
+    from app.models.cashflow import CashflowItem
+    client=TestClient(app)
+    with SessionLocal() as session:
+        member=MemberService.create_member(session,'迁移现金流')
+        category=next(row for row in CashflowService.categories(session) if row.direction=='income')
+        record=dict(name='周期工资',member_id=member.id,category_id=category.id,direction='income',amount_original='5000',currency='CNY',frequency_unit='month')
+        batch=ImportBatchService.create(session,'cashflow','csv',[record])
+        ImportBatchService.preview_batch(session,batch)
+        ImportBatchService.commit(session,batch,1,[0],'migration-audit')
+        draft=ImportBatchService.create(session,'cashflow','manual',[{**record,'name':'草稿'}])
+        draft_id=draft.id
+        session.commit()
+    exported=client.post('/api/v1/migration/export').content
+    restored=client.post('/api/v1/migration/import',files={'file':('v2.zip',exported,'application/zip')})
+    assert restored.status_code==200,restored.text
+    assert restored.json()['data']['cashflow_items_count']==1
+    with SessionLocal() as session:
+        assert len(list(session.scalars(select(ImportChange))))==1
+        assert session.get(ImportBatch,draft_id).status=='draft'
+        assert session.get(ImportBatch,draft_id).preview is None
+    # Reconstruct the exact original five-domain v1 envelope.
+    buffer=io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(exported)) as old,zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as archive:
+        manifest=json.loads(old.read('manifest.json'))
+        manifest['schema_version']=manifest['minimum_supported_version']=1
+        manifest['domains']=manifest['domains'][:5]
+        archive.writestr('manifest.json',json.dumps(manifest))
+        for domain in manifest['domains']:
+            archive.writestr(domain['file'],old.read(domain['file']))
+    restored=client.post('/api/v1/migration/import',files={'file':('v1.zip',buffer.getvalue(),'application/zip')})
+    assert restored.status_code==200,restored.text
+    with SessionLocal() as session:
+        assert not list(session.scalars(select(CashflowItem)))
+        assert CashflowService.categories(session)

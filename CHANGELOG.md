@@ -8,8 +8,25 @@
 
 ### Added
 
+- 新增现金流大项估算：收支项目、成员、原币金额、分类、频率、有效期、暂停/结束及分类管理；月均/周均按365天、52周、12月年化，单次项目与缺失汇率单列，不自动改动资产余额。新增总览摘要与现金流分析，包括成员、分类、项目贡献及守恒流向图。
+- Add major-item cash-flow estimates with members, currencies, categories, frequencies, effective dates, pause/end states and category management. Monthly/weekly estimates use 365 days, 52 weeks and 12 months; one-off items and missing FX are listed separately without changing balances. Add overview summaries and member/category/item/flow analytics.
+
+- 新增内置 AI 图片/文案导入，接入 DeepSeek、OpenAI、Gemini、Anthropic 和自定义兼容服务；复用 httpx 实现四类协议，支持模型发现、文本/非敏感图片验证、有界后台识别、来源证据与用量摘要。图片限20张/50MB，单图10MB/2000万像素，实际解码校验新增锁定依赖 Pillow 12.2.0。
+- Add built-in image/text AI imports for DeepSeek, OpenAI, Gemini, Anthropic and custom compatible services using four bounded httpx adapters, model discovery, text/synthetic-image verification, background recognition, source evidence and token summaries. Enforce 20 images/50MB per batch and 10MB/20MP per image; pin Pillow 12.2.0 for real decoding checks.
+
+- 新增 CSV/AI 共用的确认批次：编辑、before/after/差额、显式匹配与币种确认、重复口径检查、选择性 CSV 导出、幂等原子提交、并发指纹校验、草稿恢复与逐行审计。默认保留旧目标占比，未出现/未选条目不变；导出防公式注入。旧 CSV 接口和兼容入口保持原有部分成功语义；AI 资产来源保存在批次审计中，持仓 source 仍使用兼容的 csv 值。
+- Add shared confirmed CSV/AI batches with editable before/after/delta previews, explicit matching/currency consent, duplicate-account checks, selected CSV exports, idempotent atomic commits, conflict fingerprints, resumable drafts and row-level audit. Preserve target allocations and omitted/unselected rows; protect spreadsheet exports from formula injection. Keep legacy partial-success CSV endpoints; AI provenance lives in batch audit while holding source remains the compatible csv value.
+
+- 新增桌面系统加密密钥存储和受限 IPC，Web 密钥仅留会话内存；凭据绑定服务地址/协议，拒绝私有/元数据地址、跳转、超量/超时响应和密钥回显，校验失败不回传敏感输入。迁移包升级 v2，包含现金流、草稿和审计，可选非敏感 AI 配置，排除密钥/原图并兼容 v1。
+- Add OS-encrypted desktop keys and restricted IPC, with memory-only web keys. Bind credentials to endpoint/protocol; reject private/metadata destinations, redirects, oversized/overdue responses and echoed credentials without returning sensitive validation inputs. Upgrade migration packages to v2 with cash flow, drafts and audit, optional non-secret AI profiles, no keys/images, and v1 compatibility.
+
 - 新增项目级技能 `.agents/skills/asset-snapshot-import`：把「截图识别资产 → 读取本机账本 → 对比归类 → 生成导入 CSV → 预检干跑」的完整流程固化，含只读账本读取与 CSV 预检两个脚本，方便后续周期性更新资产负债表时重复使用。
 - Add the project-level skill `.agents/skills/asset-snapshot-import`: it captures the full pipeline of recognizing asset screenshots, reading the local ledger, comparing and mapping categories, generating an import CSV, and dry-running the preview — with two scripts for read-only ledger reads and CSV preview — so future balance sheet updates can repeat the flow.
+
+### Changed
+
+- 显示品牌改为「家底儿 / HomeFolio」，更新导航、启动页、窗口、安装背景及文档；保留 bundle ID、账本目录、.app 文件名、更新资产命名和内部 HBS 标识。复用既有 UI 组件，补充右侧抽屉、焦点恢复和键盘边界；桌面 CSP 仅允许额外的本地 blob 图片预览。同步完整设计、交互原型与隔离账本验收证据，未发布变更仍保留在 Unreleased。
+- Rebrand visible surfaces to HomeFolio while retaining bundle ID, ledger paths, .app filename, update asset naming and HBS identifiers. Reuse existing UI components with a right drawer, focus restoration and keyboard boundaries; desktop CSP additionally permits only local blob image previews. Include delivery design, prototype and isolated-ledger acceptance evidence; changes remain Unreleased.
 
 ## [0.6.0] - 2026-09-13
 

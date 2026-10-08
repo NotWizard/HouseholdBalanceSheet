@@ -10,6 +10,7 @@ const MembersPage = lazy(() => import('./pages/MembersPage').then((module) => ({
 const ImportPage = lazy(() => import('./pages/ImportPage').then((module) => ({ default: module.ImportPage })));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then((module) => ({ default: module.AnalyticsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+const CashflowPage = lazy(() => import('./pages/CashflowPage').then(module => ({default:module.CashflowPage})));
 
 function RouteFallback() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
               <Route path="/import" element={<ImportPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/cashflow" element={<CashflowPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

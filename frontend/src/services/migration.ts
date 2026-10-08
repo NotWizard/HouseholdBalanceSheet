@@ -43,7 +43,7 @@ async function parseBinaryError(
   }
 }
 
-function triggerDownload(
+export function triggerDownload(
   body: BlobPart,
   filename: string,
   mimeType: string
@@ -59,10 +59,11 @@ function triggerDownload(
   window.URL.revokeObjectURL(url);
 }
 
-export async function exportMigrationPackage() {
+export async function exportMigrationPackage(includeAISettings = false) {
+  const exportPath = `/migration/export${includeAISettings ? '?include_ai_settings=true' : ''}`;
   const desktopBridge = getDesktopBridge();
   if (desktopBridge?.isDesktop) {
-    const response = await desktopBridge.api.binary.post('/migration/export');
+    const response = await desktopBridge.api.binary.post(exportPath);
     if (!response.ok) {
       throw new Error(await parseBinaryError(response));
     }
@@ -81,7 +82,7 @@ export async function exportMigrationPackage() {
 
   // 走 fetchWithTimeout：裸 fetch 无超时，本地服务挂起时导出会永不返回
   const response = await fetchWithTimeout(
-    `${getApiBaseUrl()}/migration/export`,
+    `${getApiBaseUrl()}${exportPath}`,
     { method: 'POST' },
     {}
   );

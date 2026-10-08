@@ -17,6 +17,7 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { commitImport, downloadImportErrors, fetchImportLogs, previewImport, type ImportPreview } from '../services/imports';
 import { cn } from '../lib/cn';
 import { formatError } from '../utils/formatError';
+import { ImportCenter } from '../components/import/ImportCenter';
 
 type CommitResult = {
   status: 'success' | 'partial' | 'failure';
@@ -28,7 +29,9 @@ type CommitResult = {
   message?: string;
 };
 
-export function ImportPage() {
+export function ImportPage() { return <ImportCenter legacyPanel={<LegacyCSVImportPanel />} />; }
+
+function LegacyCSVImportPanel() {
   const queryClient = useQueryClient();
 
   const [file, setFile] = useState<File | null>(null);
