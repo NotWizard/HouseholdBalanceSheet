@@ -24,6 +24,8 @@ backend/data/import_errors/*.csv
 backend/logs/
 backend/build-desktop/
 backend/dist-desktop/
+backend/build-local-web/
+backend/dist-local-web/
 backend/.pyinstaller/
 backend/*.spec
 

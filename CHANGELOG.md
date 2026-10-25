@@ -8,6 +8,9 @@
 
 ### Added
 
+- 新增本地 Web 启动器，复用现有前后端，仅监听本机地址，自动选端口、打开浏览器、保留固定用户账本并防止同账本重复启动。浏览器通过受限入口取得 HttpOnly 会话授权，写操作校验同源；桌面 Token 鉴权保持兼容。新增独立 ZIP 打包、解压后的持久化冒烟检查及手动 Windows x64 构建工作流，不自动发布或升级版本。
+- Add a local Web launcher reusing the frontend/backend with loopback-only binding, automatic ports, browser opening, persistent per-user ledgers and a single instance per ledger. Bootstrap an HttpOnly browser session and require same-origin writes while retaining desktop token authentication. Add standalone ZIP packaging, smoke checks against the unpacked archive and a manual Windows x64 workflow, without publishing or changing versions.
+
 - 新增现金流大项估算：收支项目、成员、原币金额、分类、频率、有效期、暂停/结束及分类管理；月均/周均按365天、52周、12月年化，单次项目与缺失汇率单列，不自动改动资产余额。新增总览摘要与现金流分析，包括成员、分类、项目贡献及守恒流向图。
 - Add major-item cash-flow estimates with members, currencies, categories, frequencies, effective dates, pause/end states and category management. Monthly/weekly estimates use 365 days, 52 weeks and 12 months; one-off items and missing FX are listed separately without changing balances. Add overview summaries and member/category/item/flow analytics.
 

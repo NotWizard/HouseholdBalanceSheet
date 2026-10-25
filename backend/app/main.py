@@ -80,6 +80,13 @@ def health() -> dict[str, str]:
 
 app.include_router(api_router)
 
+if settings.app_env == "local-web":
+    from fastapi.middleware.trustedhost import TrustedHostMiddleware
+    from app.api.security import local_web_router
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
+    app.include_router(local_web_router)
+
 
 _BACKEND_RESERVED_PREFIXES: tuple[str, ...] = (
     "api",
@@ -87,6 +94,7 @@ _BACKEND_RESERVED_PREFIXES: tuple[str, ...] = (
     "docs",
     "redoc",
     "openapi.json",
+    "_local",
 )
 
 

@@ -1,0 +1,3 @@
+# Self-contained local Web launcher; no runtime installation for end users.
+-r requirements-desktop.txt
+tzdata==2026.5

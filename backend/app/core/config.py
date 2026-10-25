@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
 
     # 本机 API 鉴权：require_auth=True 时所有 /api/v1 端点都需要 X-HBS-Token 头匹配 api_token。
-    # 桌面打包模式应启用；dev/test 默认关闭以减少摩擦。
+    # 桌面和本地 Web 启动器应启用；local-web 额外接受同源会话 Cookie。
     require_auth: bool = False
     api_token: str | None = None
     ai_openai_key: SecretStr | None = None
