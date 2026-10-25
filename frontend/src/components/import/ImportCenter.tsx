@@ -42,6 +42,7 @@ import {
 import { invalidateAllHoldingDependentQueries } from '../../services/holdingRelatedQueries';
 import { triggerDownload } from '../../services/migration';
 import { formatError } from '../../utils/formatError';
+import { formatUtcDateTime } from '../../utils/format';
 import type { CategoryNode } from '../../types';
 import { importConsentKey } from './importConsent';
 
@@ -80,7 +81,8 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
   const domain = params.get('domain') === 'cashflow' ? 'cashflow' : 'assets';
-  const [tab, setTab] = useState<'ai' | 'csv' | 'logs' | 'legacy'>('ai');
+  const [tab, setTab] = useState<'ai' | 'csv' | 'logs'>('ai');
+  const [legacyCSV, setLegacyCSV] = useState(false);
   const [providerId, setProviderId] = useState('');
   const [memberIds, setMemberIds] = useState<number[] | null>(null);
   const [observedAt, setObservedAt] = useState(
@@ -195,6 +197,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   function switchDomain(next: string) {
     if (batch?.status === 'recognizing' || busy) return;
     setParams({ domain: next });
+    setLegacyCSV(false);
     setBatch(null);
     setConsent('');
     setError('');
@@ -372,13 +375,15 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               ['ai', 'AI 导入更新'],
               ['csv', 'CSV 导入'],
               ['logs', '导入记录'],
-              ['legacy', '旧版 CSV 兼容'],
             ] as const
           ).map(([value, label]) => (
             <Button
               key={value}
               variant={tab === value ? 'default' : 'outline'}
-              onClick={() => setTab(value)}
+              onClick={() => {
+                setTab(value);
+                setLegacyCSV(false);
+              }}
             >
               {label}
             </Button>
@@ -414,7 +419,22 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
           {notice}
         </p>
       )}
-      {tab === 'legacy' ? (
+      {tab === 'csv' && domain === 'assets' ? (
+        <div className="flex flex-wrap items-center justify-between gap-3" role="group" aria-label="CSV 导入模式">
+          <p className="text-sm text-muted-foreground">
+            {legacyCSV ? '当前使用旧版资产负债 CSV 导入。' : '默认使用新版 CSV 预检与确认流程。'}
+          </p>
+          <Button
+            variant="outline"
+            disabled={busy || batch?.status === 'recognizing'}
+            aria-pressed={legacyCSV}
+            onClick={() => setLegacyCSV(!legacyCSV)}
+          >
+            {legacyCSV ? '返回新版 CSV 导入' : '使用旧版 CSV 兼容'}
+          </Button>
+        </div>
+      ) : null}
+      {tab === 'csv' && domain === 'assets' && legacyCSV ? (
         legacyPanel
       ) : tab === 'logs' ? (
         <Card>
@@ -441,7 +461,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                       · {statuses[item.status] ?? item.status}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(item.created_at + 'Z').toLocaleString()} ·{' '}
+                      {formatUtcDateTime(item.created_at)} ·{' '}
                       {item.filename}
                     </p>
                   </div>
@@ -453,6 +473,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                         const loaded = await fetchImportBatch(item.id);
                         setParams({ domain: loaded.domain });
                         acceptBatch(loaded);
+                        setLegacyCSV(false);
                         setTab(loaded.source === 'ai' ? 'ai' : 'csv');
                       })
                     }

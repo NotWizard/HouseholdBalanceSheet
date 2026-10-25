@@ -230,6 +230,7 @@ export function CashflowPage() {
         {members.data?.map((member) => (
           <Button
             key={member.id}
+            className="h-auto min-h-10 max-w-full whitespace-normal text-left"
             variant={selectedIds.includes(member.id) ? 'default' : 'outline'}
             aria-pressed={selectedIds.includes(member.id)}
             onClick={() => {
@@ -243,7 +244,7 @@ export function CashflowPage() {
               setPage(0);
             }}
           >
-            {member.name}
+            <span className="min-w-0 break-words">{member.name}</span>
           </Button>
         ))}
         <label className="flex items-center gap-2 text-sm">
@@ -304,7 +305,7 @@ export function CashflowPage() {
               {visible.map((row) => (
                 <div
                   key={row.id}
-                  className="grid gap-3 py-4 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto]"
+                  className="grid min-w-0 grid-cols-1 gap-3 break-words py-4 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto] [&>div]:min-w-0"
                 >
                   <div>
                     <div className="font-medium">{row.name}</div>

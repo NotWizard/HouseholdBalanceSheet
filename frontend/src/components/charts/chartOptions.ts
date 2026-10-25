@@ -7,6 +7,7 @@ import type {
 } from '../../services/analytics';
 import { escapeHtml } from '../../utils/escapeHtml';
 import { formatCurrency, formatPercent } from '../../utils/format';
+import { ASSET_COLORS, FINANCIAL_COLORS, LIABILITY_COLORS } from '../../lib/financialColors';
 import {
   CORRELATION_HEATMAP_Y_AXIS_LABEL,
   CURRENCY_BREAKDOWN_LABEL,
@@ -81,17 +82,17 @@ function getNodeStage(node: SankeyNode): string {
 function getNodeColor(node: SankeyNode): string {
   if (node.node_type === 'member') return SANKEY_MEMBER_NODE_COLOR;
   if (node.holding_type === 'liability') {
-    return node.node_type === 'category' ? '#fb7185' : '#fecdd3';
+    return node.node_type === 'category' ? FINANCIAL_COLORS.liability : LIABILITY_COLORS[3];
   }
-  return node.node_type === 'category' ? '#38bdf8' : '#99f6e4';
+  return node.node_type === 'category' ? FINANCIAL_COLORS.asset : ASSET_COLORS[3];
 }
 
 function getNodeBorderColor(node: SankeyNode): string {
   if (node.node_type === 'member') return '#cbd5e1';
   if (node.holding_type === 'liability') {
-    return '#fda4af';
+    return LIABILITY_COLORS[1];
   }
-  return node.node_type === 'category' ? '#7dd3fc' : '#5eead4';
+  return ASSET_COLORS[1];
 }
 
 function getLabelPosition(node: SankeyNode): 'left' | 'right' | 'inside' {
@@ -210,9 +211,16 @@ export function buildTrendChartOption({
   totalLiability,
   netAsset,
 }: TrendChartArgs) {
+  const stacked = dates.length > 0 && netAsset.every((value) => value >= 0);
   return {
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['总资产', '总负债', '净资产'], top: 6, textStyle: { color: '#596087' } },
+    tooltip: { trigger: 'axis', confine: true, order: 'seriesDesc' },
+    legend: {
+      data: ['总资产', '总负债', '净资产'],
+      icon: stacked ? 'roundRect' : undefined,
+      selectedMode: !stacked,
+      top: 6,
+      textStyle: { color: '#596087' },
+    },
     grid: TREND_CHART_GRID,
     xAxis: {
       type: 'category',
@@ -232,29 +240,39 @@ export function buildTrendChartOption({
     },
     series: [
       {
-        name: '总资产',
+        name: '净资产',
         type: 'line',
-        smooth: true,
-        symbol: 'none',
-        lineStyle: { width: 2.8, color: '#5856d6' },
-        areaStyle: { color: 'rgba(88,86,214,0.12)' },
-        data: totalAsset,
+        smooth: false,
+        symbol: 'circle',
+        showSymbol: false,
+        stack: stacked ? 'balance-sheet' : undefined,
+        itemStyle: { color: FINANCIAL_COLORS.netAsset },
+        lineStyle: { width: 2.4, color: FINANCIAL_COLORS.netAsset },
+        areaStyle: stacked ? { color: FINANCIAL_COLORS.netAsset, opacity: 0.2 } : undefined,
+        data: netAsset,
       },
       {
         name: '总负债',
         type: 'line',
-        smooth: true,
-        symbol: 'none',
-        lineStyle: { width: 2.2, color: '#ef476f' },
+        smooth: false,
+        symbol: 'circle',
+        showSymbol: false,
+        stack: stacked ? 'balance-sheet' : undefined,
+        itemStyle: { color: FINANCIAL_COLORS.liability },
+        lineStyle: { width: stacked ? 0 : 2.2, color: FINANCIAL_COLORS.liability },
+        areaStyle: stacked ? { color: FINANCIAL_COLORS.liability, opacity: 0.2 } : undefined,
         data: totalLiability,
       },
       {
-        name: '净资产',
+        name: '总资产',
         type: 'line',
-        smooth: true,
-        symbol: 'none',
-        lineStyle: { width: 2.4, color: '#009688' },
-        data: netAsset,
+        smooth: false,
+        symbol: 'circle',
+        showSymbol: false,
+        z: 3,
+        itemStyle: { color: FINANCIAL_COLORS.asset },
+        lineStyle: { width: 2.8, color: FINANCIAL_COLORS.asset },
+        data: totalAsset,
       },
     ],
   };
@@ -281,6 +299,8 @@ export function buildVolatilityChartOption(data: VolatilityItem[]) {
   return {
     tooltip: {
       trigger: 'axis',
+      confine: true,
+      extraCssText: 'max-width:min(240px, calc(100vw - 96px));white-space:normal;overflow-wrap:anywhere;',
       formatter: (
         params: Array<{ axisValueLabel?: string; name?: string; value: number | null }>
       ) => {
@@ -302,7 +322,8 @@ export function buildVolatilityChartOption(data: VolatilityItem[]) {
         color: '#8b90b7',
         interval: 0,
         width: labelWidth,
-        overflow: 'break',
+        overflow: 'truncate',
+        hideOverlap: true,
         lineHeight: 13,
         fontSize: labelFontSize,
       },
@@ -325,7 +346,7 @@ export function buildVolatilityChartOption(data: VolatilityItem[]) {
         type: 'bar',
         data: values,
         itemStyle: {
-          color: '#6c63ff',
+          color: FINANCIAL_COLORS.asset,
           borderRadius: [6, 6, 0, 0],
         },
       },
@@ -351,6 +372,8 @@ export function buildCorrelationHeatmapOption(data: CorrelationData) {
 
   return {
     tooltip: {
+      confine: true,
+      extraCssText: 'max-width:min(240px, calc(100vw - 96px));white-space:normal;overflow-wrap:anywhere;',
       formatter: (params: { data: [number, number, number] }) => {
         const [x, y, v] = params.data;
         // 资产名是用户输入，tooltip renderMode 为 html，必须转义
@@ -378,7 +401,8 @@ export function buildCorrelationHeatmapOption(data: CorrelationData) {
         interval: 0,
         rotate: xRotate,
         width: 104,
-        overflow: 'break',
+        overflow: 'truncate',
+        hideOverlap: true,
         lineHeight: 13,
         fontSize: axisFontSize,
       },
@@ -435,10 +459,20 @@ export function getVolatilityChartHeight(itemCount: number): number {
 
 export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCurrency = 'CNY') {
   const labels = data.map((item) => item.currency);
+  const compactAmount = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 2 });
+  const valueLabel = {
+    show: true,
+    position: 'top',
+    distance: 6,
+    color: '#4b5070',
+    fontSize: 11,
+    formatter: (params: { value: number }) => compactAmount.format(params.value),
+  };
 
   return {
     tooltip: {
       trigger: 'axis',
+      confine: true,
       axisPointer: { type: 'shadow' },
       formatter: (params: Array<{ seriesName: string; value: number; axisValue: string }>) => {
         if (!params.length) {
@@ -452,7 +486,7 @@ export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCu
         return lines.join('<br/>');
       },
     },
-    legend: { data: ['资产', '负债', '净资产'], top: 6, textStyle: { color: '#596087' } },
+    legend: { data: ['资产', '负债', '净资产'], top: 6, left: 8, textStyle: { color: '#596087' } },
     grid: CURRENCY_EXPOSURE_CHART_GRID,
     xAxis: {
       type: 'category',
@@ -481,20 +515,26 @@ export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCu
       {
         name: '资产',
         type: 'bar',
+        label: valueLabel,
         data: data.map((item) => item.total_asset_base),
-        itemStyle: { color: '#5856d6', borderRadius: [6, 6, 0, 0] },
+        itemStyle: { color: FINANCIAL_COLORS.asset, borderRadius: [6, 6, 0, 0] },
       },
       {
         name: '负债',
         type: 'bar',
+        label: valueLabel,
         data: data.map((item) => item.total_liability_base),
-        itemStyle: { color: '#ef476f', borderRadius: [6, 6, 0, 0] },
+        itemStyle: { color: FINANCIAL_COLORS.liability, borderRadius: [6, 6, 0, 0] },
       },
       {
         name: '净资产',
         type: 'bar',
-        data: data.map((item) => item.net_asset_base),
-        itemStyle: { color: '#009688', borderRadius: [6, 6, 0, 0] },
+        label: valueLabel,
+        data: data.map((item) => ({
+          value: item.net_asset_base,
+          label: { position: item.net_asset_base < 0 ? 'bottom' : 'top' },
+        })),
+        itemStyle: { color: FINANCIAL_COLORS.netAsset, borderRadius: [6, 6, 0, 0] },
       },
     ],
   };
@@ -506,8 +546,20 @@ export function buildCurrencyBreakdownChartOption(
   emptyText: string
 ) {
   return {
+    media: [{
+      query: { maxWidth: 420 },
+      option: {
+        series: [{
+          radius: ['30%', '48%'],
+          label: { width: 60, alignTo: 'edge', edgeDistance: 4 },
+          labelLine: { length: 10, length2: 6 },
+        }],
+      },
+    }],
     tooltip: {
       trigger: 'item',
+      confine: true,
+      extraCssText: 'max-width:min(240px, calc(100vw - 96px));white-space:normal;overflow-wrap:anywhere;',
       formatter: (params: { name: string; value: number; data: CurrencyBreakdownItem }) => {
         return [
           escapeHtml(params.name),
@@ -519,7 +571,13 @@ export function buildCurrencyBreakdownChartOption(
     legend: {
       bottom: 0,
       type: 'scroll',
-      textStyle: { color: '#596087' },
+      tooltip: {
+        show: true,
+        confine: true,
+        extraCssText: 'max-width:min(240px, calc(100vw - 96px));white-space:normal;overflow-wrap:anywhere;',
+        formatter: ({ name }: { name: string }) => escapeHtml(name),
+      },
+      textStyle: { color: '#596087', width: 160, overflow: 'truncate' },
     },
     graphic: items.length
       ? undefined
@@ -535,13 +593,22 @@ export function buildCurrencyBreakdownChartOption(
         radius: ['46%', '72%'],
         center: ['50%', '40%'],
         avoidLabelOverlap: true,
+        minShowLabelAngle: 2,
         label: {
           ...CURRENCY_BREAKDOWN_LABEL,
           formatter: ({ name, percent }: { name: string; percent: number }) => `${name}\n${percent.toFixed(1)}%`,
         },
         labelLayout: CURRENCY_BREAKDOWN_LABEL_LAYOUT,
         labelLine: CURRENCY_BREAKDOWN_LABEL_LINE,
-        data: items.map((item) => ({ ...item, value: item.amount_original, name: item.name })),
+        data: items.map((item, index) => {
+          const palette = item.type === 'liability' ? LIABILITY_COLORS : ASSET_COLORS;
+          return {
+            ...item,
+            value: item.amount_original,
+            name: item.name,
+            itemStyle: { color: palette[index % palette.length] },
+          };
+        }),
       },
     ],
   };
@@ -549,6 +616,7 @@ export function buildCurrencyBreakdownChartOption(
 
 export function buildSankeyChartOption(data: SankeyData) {
   const layout = getSankeyLayout(data.nodes);
+  const firstDepth = data.nodes.length ? Math.min(...data.nodes.map((node) => node.depth)) : 0;
   const nodeMap = new Map(data.nodes.map((node) => [node.id, node]));
   const memberNodeIds = new Set(data.nodes.filter((node) => node.node_type === 'member').map((node) => node.id));
   const visibleHoldingIds = pickVisibleHoldingIds(data.nodes);
@@ -566,6 +634,7 @@ export function buildSankeyChartOption(data: SankeyData) {
 
     return {
       ...node,
+      depth: node.depth - firstDepth,
       name: node.id,
       value: node.amount ?? 0,
       draggable: false,
@@ -591,14 +660,14 @@ export function buildSankeyChartOption(data: SankeyData) {
         lineHeight: isMember ? 16 : 14,
         distance: isMember ? 0 : 10,
         width: isMember ? 112 : isCategory ? 156 : 148,
-        overflow: 'break',
+        overflow: 'truncate',
         formatter: sankeyLabelFormatter,
       },
       emphasis: {
         label: {
           show: isHolding || isCategory || isMember,
           width: 168,
-          overflow: 'break',
+          overflow: 'truncate',
           formatter: sankeyEmphasisLabelFormatter,
         },
       },
@@ -608,6 +677,8 @@ export function buildSankeyChartOption(data: SankeyData) {
   return {
     tooltip: {
       trigger: 'item',
+      confine: true,
+      extraCssText: 'max-width:min(240px, calc(100vw - 96px));white-space:normal;overflow-wrap:anywhere;',
       formatter: (params: TooltipParams) => {
         if (params.dataType === 'edge') {
           const sourceNode = nodeMap.get(params.data?.source ?? '');

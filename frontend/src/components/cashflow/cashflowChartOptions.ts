@@ -1,4 +1,5 @@
 import type { CashflowAnalytics } from '../../services/cashflows';
+import { CASHFLOW_COLORS } from '../../lib/financialColors';
 
 export function cashflowFlow(data: CashflowAnalytics) {
   const income = Number(data.income),
@@ -107,14 +108,14 @@ export function cashflowFlow(data: CashflowAnalytics) {
       itemStyle: {
         color:
           node.name === 'pool'
-            ? '#5856d6'
+            ? CASHFLOW_COLORS.pool
             : node.name === 'deficit'
-              ? '#ee6666'
+              ? CASHFLOW_COLORS.deficit
               : node.name === 'surplus'
-                ? '#009688'
+                ? CASHFLOW_COLORS.surplus
                 : node.name.startsWith('income:')
-                  ? '#5470c6'
-                  : '#91cc75',
+                  ? CASHFLOW_COLORS.income
+                  : CASHFLOW_COLORS.expense,
       },
       value: Math.max(
         totals.get(node.name)?.incoming ?? 0,

@@ -13,3 +13,8 @@ export function formatNumber(value: number, digits = 2) {
 export function formatPercent(value: number, digits = 2) {
   return `${formatNumber(value, digits)}%`;
 }
+
+export function formatUtcDateTime(value: string) {
+  const iso = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
+  return new Date(iso).toLocaleString('zh-CN');
+}

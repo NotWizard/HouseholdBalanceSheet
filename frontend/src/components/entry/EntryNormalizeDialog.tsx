@@ -69,8 +69,8 @@ export function EntryNormalizeDialog({
           请先为该成员至少一项参与再平衡的资产设置大于 0% 的目标占比。
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border/70">
-          <Table>
+        <div className="overflow-x-auto rounded-lg border border-border/70">
+          <Table className="min-w-[520px] [&_th]:whitespace-nowrap [&_td:not(:first-child)]:whitespace-nowrap">
             <TableHeader>
               <TableRow>
                 <TableHead>资产名称</TableHead>
@@ -86,7 +86,7 @@ export function EntryNormalizeDialog({
                 const direction = item.delta > 0 ? 'up' : 'down';
                 return (
                   <TableRow key={item.id}>
-                    <TableCell className="font-medium">{item.name}</TableCell>
+                    <TableCell className="max-w-52 break-words font-medium">{item.name}</TableCell>
                     <TableCell className="text-right tabular-nums text-muted-foreground">
                       {item.current == null ? '-' : formatTargetRatio(item.current, 2)}
                     </TableCell>

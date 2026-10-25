@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import type { CurrencyOverviewDetail, CurrencySummary } from '../../services/analytics';
 import { formatCurrencyLabel } from '../../utils/currency';
 import { formatCurrency, formatPercent } from '../../utils/format';
+import { FINANCIAL_COLORS } from '../../lib/financialColors';
 
 const CurrencyExposureChart = lazy(() =>
   import('../charts/CurrencyExposureChart').then((module) => ({ default: module.CurrencyExposureChart }))
@@ -77,25 +78,24 @@ export function CurrencyAnalyticsSection({
           title="总资产"
           value={formatCurrency(selectedSummary.total_asset, selectedSummary.currency)}
           delta="选中币种资产总额"
-          positive
+          color={FINANCIAL_COLORS.asset}
         />
         <MetricCard
           title="总负债"
           value={formatCurrency(selectedSummary.total_liability, selectedSummary.currency)}
           delta="选中币种负债总额"
-          positive={false}
+          color={FINANCIAL_COLORS.liability}
         />
         <MetricCard
           title="净资产"
           value={formatCurrency(selectedSummary.net_asset, selectedSummary.currency)}
           delta="资产减去负债后的净敞口"
-          positive={selectedSummary.net_asset >= 0}
+          color={FINANCIAL_COLORS.netAsset}
         />
         <MetricCard
           title="条目数"
           value={String(selectedSummary.asset_count + selectedSummary.liability_count)}
           delta={`资产 ${selectedSummary.asset_count} / 负债 ${selectedSummary.liability_count}`}
-          positive
         />
       </div>
 
@@ -103,6 +103,7 @@ export function CurrencyAnalyticsSection({
         <CardHeader className="pb-1">
           <CardTitle className="text-sm">各币种资产负债对比</CardTitle>
           <CardDescription>为便于跨币种比较，这里统一按基准币 {baseCurrency} 折算展示。</CardDescription>
+          <p className="text-xs text-muted-foreground">柱顶显示折算金额，悬停查看完整数值；窄屏可左右滑动。</p>
         </CardHeader>
         <CardContent>
           <Suspense fallback={<Skeleton className="h-[360px] w-full" />}>
@@ -190,7 +191,7 @@ function CurrencyDetailTable({
         <TableBody>
           {items.map((item) => (
             <TableRow key={`${item.type}-${item.id}`}>
-              <TableCell className="font-medium">{item.name}</TableCell>
+              <TableCell className="max-w-64 break-words font-medium">{item.name}</TableCell>
               <TableCell>
                 <Badge variant={item.type === 'asset' ? 'success' : 'danger'}>
                   {item.type === 'asset' ? '资产' : '负债'}
@@ -233,7 +234,7 @@ function CurrencyDetailTable({
             const item = items[vrow.index];
             return (
               <TableRow key={`${item.type}-${item.id}`}>
-                <TableCell className="font-medium">{item.name}</TableCell>
+                <TableCell className="max-w-64 break-words font-medium">{item.name}</TableCell>
                 <TableCell>
                   <Badge variant={item.type === 'asset' ? 'success' : 'danger'}>
                     {item.type === 'asset' ? '资产' : '负债'}
@@ -260,12 +261,12 @@ function MetricCard({
   title,
   value,
   delta,
-  positive,
+  color,
 }: {
   title: string;
   value: string;
   delta: string;
-  positive: boolean;
+  color?: string;
 }) {
   return (
     <Card>
@@ -273,9 +274,9 @@ function MetricCard({
         <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-2xl font-semibold">{value}</p>
-        <p className="mt-2 text-xs">
-          <span className={positive ? 'text-emerald-600' : 'text-rose-600'}>{delta}</span>
+        <p className="text-2xl font-semibold" style={{ color }}>{value}</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          <span style={{ color }}>{delta}</span>
         </p>
       </CardContent>
     </Card>

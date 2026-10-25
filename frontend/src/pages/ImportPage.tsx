@@ -13,10 +13,10 @@ import {
   invalidateImportLogQueries,
   queryKeys,
 } from '../services/holdingRelatedQueries';
-import { PageHeader } from '../components/layout/PageHeader';
 import { commitImport, downloadImportErrors, fetchImportLogs, previewImport, type ImportPreview } from '../services/imports';
 import { cn } from '../lib/cn';
 import { formatError } from '../utils/formatError';
+import { formatUtcDateTime } from '../utils/format';
 import { ImportCenter } from '../components/import/ImportCenter';
 
 type CommitResult = {
@@ -108,11 +108,12 @@ function LegacyCSVImportPanel() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="IMPORT"
-        title="CSV 导入中心"
-        description="上传、预检、提交三步完成资产负债批量同步。"
-      />
+      <div className="space-y-1.5">
+        <h2 className="text-lg font-semibold">旧版 CSV 兼容</h2>
+        <p className="text-sm text-muted-foreground">
+          仅用于旧格式资产负债文件。逐行处理，部分失败不影响其他有效行导入；需要逐项确认变更时，请返回新版 CSV 导入。
+        </p>
+      </div>
 
       <Card>
         <CardHeader className="pb-2">
@@ -263,7 +264,7 @@ function LegacyCSVImportPanel() {
               <TableBody>
                 {(logsQuery.data ?? []).map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell>{new Date(row.created_at).toLocaleString('zh-CN')}</TableCell>
+                    <TableCell>{formatUtcDateTime(row.created_at)}</TableCell>
                     <TableCell>{row.file_name}</TableCell>
                     <TableCell>{row.total_rows}</TableCell>
                     <TableCell>{row.inserted_rows}</TableCell>

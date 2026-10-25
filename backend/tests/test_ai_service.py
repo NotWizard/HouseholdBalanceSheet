@@ -124,6 +124,12 @@ def test_recognition_http_to_preview_and_atomic_commit(monkeypatch, tmp_path):
         if payload['text']['format']['schema'].get('properties',{}).get('value'):
             output={"value":314}
         else:
+            prompt = payload['input'][0]['content'][0]['text']
+            context = json.loads(prompt.split('context=', 1)[1].split('\n用户说明', 1)[0])
+            assert context['domain'] == 'cashflow'
+            assert str(member_id) in context['members']
+            assert any(item['id'] == category_id and item['direction'] == 'income' for item in context['categories'])
+            assert '现金流仅记录用户明确的大项估算和频率' in prompt and '缺频率不猜' in prompt
             record={key:None for key in recognition_schema('cashflow')['properties']['records']['items']['properties']}
             record.update(name="工资估算",currency="CNY",amount_original="15000",member_id=member_id,category_id=category_id,direction="income",frequency_unit="month",interval=1,source_file_id="notes",evidence_text="每月工资15000元",observed_at="2026-10-07",measurement_kind="estimate",note="")
             output={"records":[record]}

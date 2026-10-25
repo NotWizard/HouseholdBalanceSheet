@@ -8,7 +8,7 @@ export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
       ref={ref}
       className={cn(
         // 设计图风格：圆角 2xl + 极浅边线 + 柔和投影 + 纯白底
-        'rounded-2xl border border-border/60 bg-card text-card-foreground shadow-card',
+        'min-w-0 rounded-2xl border border-border/60 bg-card text-card-foreground shadow-card',
         className
       )}
       {...props}
@@ -44,7 +44,7 @@ CardDescription.displayName = 'CardDescription';
 
 export const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('p-5 pt-0 md:p-6 md:pt-0', className)} {...props} />
+    <div ref={ref} className={cn('p-5 md:p-6 [&:not(:first-child)]:pt-0', className)} {...props} />
   )
 );
 CardContent.displayName = 'CardContent';

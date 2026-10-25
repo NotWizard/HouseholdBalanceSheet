@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Select } from '../ui/select';
 import { CashflowSummary } from '../cashflow/CashflowSummary';
+import { CashflowAllocation } from '../cashflow/CashflowAllocation';
 import { cashflowFlow } from '../cashflow/cashflowChartOptions';
 import {
   fetchCashflowAnalytics,
@@ -15,6 +16,7 @@ import { postJSON } from '../../services/apiClient';
 import { queryKeys } from '../../services/holdingRelatedQueries';
 import { formatCurrency } from '../../utils/format';
 import { formatError } from '../../utils/formatError';
+import { CASHFLOW_COLORS } from '../../lib/financialColors';
 
 export function CashflowAnalyticsSection() {
   const client = useQueryClient();
@@ -37,7 +39,7 @@ export function CashflowAnalyticsSection() {
   const data = query.data,
     flow = data ? cashflowFlow(data) : null;
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5 break-words">
       <div className="flex flex-wrap items-center gap-3">
         <Button
           variant={selected === null ? 'default' : 'outline'}
@@ -48,6 +50,7 @@ export function CashflowAnalyticsSection() {
         {members.data?.map((member) => (
           <Button
             key={member.id}
+            className="h-auto min-h-10 max-w-full whitespace-normal text-left"
             aria-pressed={ids.includes(member.id)}
             variant={ids.includes(member.id) ? 'default' : 'outline'}
             onClick={() => {
@@ -59,7 +62,7 @@ export function CashflowAnalyticsSection() {
               );
             }}
           >
-            {member.name}
+            <span className="min-w-0 break-words">{member.name}</span>
           </Button>
         ))}
         <label className="flex items-center gap-2 text-sm">
@@ -110,45 +113,12 @@ export function CashflowAnalyticsSection() {
             </div>
           ) : null}
           <div className="grid gap-5 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
+            <Card className="flex flex-col lg:col-span-2">
               <CardHeader>
-                <CardTitle>预计收支对比</CardTitle>
+                <CardTitle>预计收支分配</CardTitle>
               </CardHeader>
-              <CardContent>
-                <ReactECharts
-                  style={{ height: 270 }}
-                  option={{
-                    tooltip: { renderMode: 'richText' },
-                    grid: { left: 55, right: 20, bottom: 35, top: 20 },
-                    xAxis: { type: 'category', data: ['收入', '支出', '结余'] },
-                    yAxis: { type: 'value' },
-                    series: [
-                      {
-                        type: 'bar',
-                        barMaxWidth: 54,
-                        data: [
-                          {
-                            value: Number(data.income),
-                            itemStyle: { color: '#3567ed' },
-                          },
-                          {
-                            value: Number(data.expense),
-                            itemStyle: { color: '#8293b4' },
-                          },
-                          {
-                            value: Number(data.balance),
-                            itemStyle: {
-                              color:
-                                Number(data.balance) < 0
-                                  ? '#b52b49'
-                                  : '#087a59',
-                            },
-                          },
-                        ],
-                      },
-                    ],
-                  }}
-                />
+              <CardContent className="flex flex-1 flex-col justify-center">
+                <CashflowAllocation data={data} />
               </CardContent>
             </Card>
             <Card>
@@ -175,8 +145,9 @@ export function CashflowAnalyticsSection() {
                       </div>
                       <div className="mt-2 h-2 rounded bg-secondary">
                         <div
-                          className="h-2 rounded bg-primary"
+                          className="h-2 rounded"
                           style={{
+                            backgroundColor: CASHFLOW_COLORS.expense,
                             width: `${(Number(row.amount) / Math.max(1, Number(data.expense))) * 100}%`,
                           }}
                         />
@@ -300,7 +271,7 @@ export function CashflowAnalyticsSection() {
                 .map((row) => (
                   <div
                     key={row.id}
-                    className="grid gap-2 py-3 text-sm sm:grid-cols-2 xl:grid-cols-4"
+                    className="grid grid-cols-1 gap-2 py-3 text-sm sm:grid-cols-2 xl:grid-cols-4"
                   >
                     <span>
                       {row.name} · {row.member_name}

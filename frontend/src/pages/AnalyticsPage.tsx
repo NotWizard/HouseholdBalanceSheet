@@ -30,6 +30,7 @@ import {
 } from '../services/analytics';
 import { fetchSettings } from '../services/settings';
 import { formatCurrencyLabel } from '../utils/currency';
+import { formatError } from '../utils/formatError';
 import { type AnalyticsView, useUIStore } from '../store/uiStore';
 
 const VIEW_OPTIONS: Array<{ value: AnalyticsView; label: string; description: string }> = [
@@ -73,16 +74,19 @@ export function AnalyticsPage() {
       bounds: analyticsDateBoundsQuery.data,
     });
   const analyticsDateRangeReady = isAnalyticsDateRangeReady(analyticsDateRange);
+  const dateBoundsFailed = analyticsDateBoundsQuery.isError && !analyticsDateBoundsQuery.data;
 
   useEffect(() => {
-    if (analyticsDateRangeInitialized || !analyticsDateBoundsQuery.data) {
+    if (!analyticsDateBoundsQuery.data) {
       return;
     }
-    setAnalyticsDateRange({
-      startDate: analyticsDateBoundsQuery.data.start_date,
-      endDate: analyticsDateBoundsQuery.data.end_date,
-    });
-  }, [analyticsDateBoundsQuery.data, analyticsDateRangeInitialized, setAnalyticsDateRange]);
+    if (!analyticsDateRangeInitialized ||
+        analyticsDateRange.startDate !== storedAnalyticsDateRange.startDate ||
+        analyticsDateRange.endDate !== storedAnalyticsDateRange.endDate) {
+      setAnalyticsDateRange(analyticsDateRange);
+    }
+  }, [analyticsDateBoundsQuery.data, analyticsDateRangeInitialized, analyticsDateRange.startDate,
+    analyticsDateRange.endDate, storedAnalyticsDateRange.startDate, storedAnalyticsDateRange.endDate, setAnalyticsDateRange]);
 
   const handleRangeChange = (nextRange: { startDate: string; endDate: string }) => {
     setAnalyticsDateRange(nextRange);
@@ -244,29 +248,40 @@ export function AnalyticsPage() {
         </CardContent>
       </Card>
 
+      {dateBoundsFailed && (analyticsView === 'overview' || analyticsView === 'risk') ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+          分析日期范围加载失败：{formatError(analyticsDateBoundsQuery.error)}
+          <Button variant="outline" onClick={() => analyticsDateBoundsQuery.refetch()} disabled={analyticsDateBoundsQuery.isFetching}>重试</Button>
+        </div>
+      ) : null}
       {analyticsView === 'cashflow' ? <CashflowAnalyticsSection /> : null}
-      {analyticsView === 'overview' ? (
+      {analyticsView === 'overview' && !dateBoundsFailed ? (
         <OverviewAnalyticsSection
           trendData={trendQuery.data}
           trendError={trendQuery.error}
           trendIsError={trendQuery.isError}
+          trendIsLoading={trendQuery.isPending}
           sankeyData={sankeyQuery.data}
           sankeyError={sankeyQuery.error}
           sankeyIsError={sankeyQuery.isError}
+          sankeyIsLoading={sankeyQuery.isPending}
         />
       ) : null}
 
-      {analyticsView === 'risk' ? (
+      {analyticsView === 'risk' && !dateBoundsFailed ? (
         <RiskAnalyticsSection
           volatilityData={volatilityQuery.data}
           volatilityError={volatilityQuery.error}
           volatilityIsError={volatilityQuery.isError}
+          volatilityIsLoading={volatilityQuery.isPending}
           correlationData={correlationQuery.data}
           correlationError={correlationQuery.error}
           correlationIsError={correlationQuery.isError}
+          correlationIsLoading={correlationQuery.isPending}
           rebalanceData={rebalanceQuery.data}
           rebalanceError={rebalanceQuery.error}
           rebalanceIsError={rebalanceQuery.isError}
+          rebalanceIsLoading={rebalanceQuery.isPending}
           baseCurrency={settingsQuery.data?.base_currency ?? 'CNY'}
         />
       ) : null}

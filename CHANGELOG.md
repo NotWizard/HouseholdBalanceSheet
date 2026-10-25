@@ -25,10 +25,46 @@
 
 ### Changed
 
+- 总览改为两行共七张指标卡：净资产/总资产/总负债/基准币在前，预计月均收入/支出/结余在后；收支卡复用同一结构并明确估算口径，基准币不再误标为历史涨跌。首页趋势直接复用分析看板的堆积图与负净资产回退，移除被替代的迷你趋势和顶部收支大卡。收入蓝、支出红、结余绿同步应用到现金流图表。
+- Arrange overview metrics into four balance-sheet/currency cards followed by three monthly income/expense/surplus cards using the same structure and explicit estimate captions. Remove the misleading currency comparison caption. Reuse the analytics stacked trend and negative-net-asset fallback, removing the superseded mini-chart and top cash-flow panel. Keep cash-flow income blue, expense red and surplus green throughout.
+
+- 统一资产蓝、负债红、净资产绿的属性配色，复用于总览、趋势、币种对比、圆环、结构图及指标卡；分项圆环使用属性色系。现金流收入、支出、结余与缺口同步使用独立且一致的语义配色。分析趋势以净资产与负债堆积组成总资产，含负净资产的区间保留分线展示。
+- Unify asset blue, liability red and net-asset green across overview trends, currency bars, donut shade families, structure charts and metric cards. Keep cash-flow income, expense, surplus and shortfall colors consistent. Stack net assets and liabilities beneath the total-asset boundary, retaining separate lines when net assets become negative.
+
+- 将旧版 CSV 兼容入口收进资产负债 CSV 导入页，显式切换后才启用；重新进入 CSV 或切换数据领域时默认新版预检确认流程。币种对比柱图常显折算金额与图例，小屏在图内横向浏览，完整金额保留在提示中。
+- Move legacy CSV compatibility into the asset/liability CSV page as an explicit opt-in. Re-entering CSV or switching domains defaults to the current preview/confirmation flow. Show currency-bar amounts and legends, keep narrow charts internally scrollable, and retain exact amounts in tooltips.
+
+- 现金流分析以横向收入分配条替代收入/支出/结余三柱对比，明确展示支出与结余占比；超支时单独展示收入覆盖及缺口，兼顾零收入、空数据、月均/周均与窄屏，不改变下方桑基图或计算口径。
+- Replace the three cash-flow comparison bars with an income-allocation strip showing expense and surplus shares. Show income coverage and a separate shortfall for deficits, with zero-income, empty, monthly/weekly and narrow-screen states; retain the Sankey diagram and calculation rules.
+
+- 补充全站排版与本地功能验收记录；演示成员、资产负债、现金流及历史数据仅保存在独立临时账本，不提交数据库或真实资料。
+- Document whole-app layout/local-flow acceptance; keep demo members, holdings, cash flows and synthetic history in an isolated temporary ledger, without committing databases or real financial data.
+
 - 显示品牌改为「家底儿 / HomeFolio」，更新导航、启动页、窗口、安装背景及文档；保留 bundle ID、账本目录、.app 文件名、更新资产命名和内部 HBS 标识。复用既有 UI 组件，补充右侧抽屉、焦点恢复和键盘边界；桌面 CSP 仅允许额外的本地 blob 图片预览。同步完整设计、交互原型与隔离账本验收证据，未发布变更仍保留在 Unreleased。
 - Rebrand visible surfaces to HomeFolio while retaining bundle ID, ledger paths, .app filename, update asset naming and HBS identifiers. Reuse existing UI components with a right drawer, focus restoration and keyboard boundaries; desktop CSP additionally permits only local blob image previews. Include delivery design, prototype and isolated-ledger acceptance evidence; changes remain Unreleased.
 
 ### Fixed
+
+- 修复趋势图只设置线条颜色、图例圆点与提示标记却沿用 ECharts 默认色的问题；图例、标记、折线统一取语义色，不重复堆积总资产。补充现金流 AI 识别请求携带成员、收支分类、领域提示词并经预检提交的回归核验。
+- Fix trend legend/tooltip markers inheriting ECharts defaults while lines use explicit colors. Use the same semantic colors for legends, markers and lines without stacking total assets twice. Verify that cash-flow AI recognition receives members, categories and domain instructions before preview and commit.
+
+- 修复无标题栏卡片被共用内容组件清空顶部内边距的问题，现金流摘要按卡片高度垂直居中；统一分析页同类留白。持久日期越出当前账本历史时自动收敛到有效区间，分析请求加载期间显示加载态，避免误报无数据或尚未配置。
+- Restore top padding for cards without headers and vertically center cash-flow summaries; apply consistent spacing across analytics cards. Clamp persisted dates to the current ledger history and show loading states while analytics requests are pending instead of misleading empty/unconfigured states.
+
+- 修复无空格的长资产/收支名称和长成员名撑宽总览提醒、现金流列表及成员筛选按钮；允许内容按容器宽度完整换行，总览大金额按断点调整字号，避免1280px窗口卡片内溢出。
+- Wrap long unbroken holding/cash-flow names and member-filter labels within overview alerts and cash-flow layouts, and scale overview amounts by breakpoint to avoid overflowing cards at 1280px.
+
+- 统一新旧导入记录的 UTC 时间解析，修复旧版日志将无时区后缀的 UTC 当成本地时间导致的时差。
+- Parse UTC timestamps consistently in new and legacy import histories, avoiding local-time interpretation of suffixless UTC values.
+
+- 修复窄屏日期范围省略日部分、日历超出视口、资产桑基图被固定侧边距挤扁，以及风险图超长名称叠行；日期分层完整显示，结构图容器内横向浏览，纯资产结构不再保留空的左侧层级，风险表状态和金额不竖排，长图表名称通过有界换行提示查看。
+- Show full date ranges and bounded calendars on narrow screens, keep asset Sankey layouts horizontally scrollable instead of crushed by fixed margins, remove empty leading stages for asset-only graphs, and prevent long risk-chart names from overlapping. Keep risk-table statuses/amounts horizontal and full names available in bounded tooltips.
+
+- 共用表格增加横向滚动与不换行表头，卡片允许随网格收缩，修复币种明细和图表在窄屏下撑宽页面；币种明细长名称限制列宽并换行。圆环图长标签与图例省略显示，极小扇区不强挤外标签，完整名称保留在可换行 tooltip 和明细中，避免密集标签与连线错乱。
+- Keep shared tables internally scrollable with horizontal headers and allow cards to shrink with their grids. Bound currency-detail names and donut labels/legends, omit crowded tiny-sector callouts, and preserve full names in wrapping tooltips and details without changing data.
+
+- 修复窄屏资产负债列表及配比弹窗表头逐字竖排、金额断行：表格在自身容器内横向滚动，长名称可换行；补充条目编辑、删除和成员删除按钮的可访问名称。
+- Fix narrow-screen holding and allocation-dialog headers and split amounts with internally scrollable tables and wrapping long names; label holding edit/delete and member-delete icon buttons.
 
 - 将导入授权绑定具体服务、协议/地址、模型、领域与成员范围；后台识别再次核对配置，避免默认服务或模型变化后沿用旧授权。连接验证期间配置变化不再错误标记新模型已验证；非标准上游 JSON 返回可见的受控错误，不抛未处理异常。
 - Bind import consent to provider identity, endpoint/protocol, model, domain and member scope, and recheck the configuration before recognition. Do not certify a changed configuration after an in-flight probe; turn malformed upstream JSON shapes into controlled errors.

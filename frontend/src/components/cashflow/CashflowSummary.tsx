@@ -16,8 +16,8 @@ export function CashflowSummary({ data }: { data: CashflowAnalytics }) {
             : `${Number(data.surplus_rate).toFixed(1)}%`,
         ],
       ].map(([label, value]) => (
-        <Card key={label}>
-          <CardContent className="p-5">
+        <Card key={label} className="flex items-center">
+          <CardContent className="w-full">
             <div className="text-sm text-muted-foreground">{label}</div>
             <div className="mt-2 break-words text-xl font-semibold tabular-nums lg:text-2xl">
               {value}

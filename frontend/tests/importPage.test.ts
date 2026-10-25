@@ -3,6 +3,17 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
+test('旧版 CSV 仅为资产负债 CSV 页内的显式选项，切回 CSV 默认新版', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/components/import/ImportCenter.tsx'), 'utf8');
+  assert.match(source, /useState<'ai' \| 'csv' \| 'logs'>/);
+  assert.doesNotMatch(source, /\['legacy',/);
+  assert.match(source, /\[legacyCSV, setLegacyCSV\] = useState\(false\)/);
+  assert.match(source, /tab === 'csv' && domain === 'assets' && legacyCSV/);
+  assert.match(source, /setTab\(value\);\s+setLegacyCSV\(false\)/);
+  assert.match(source, /使用旧版 CSV 兼容/);
+  assert.match(source, /返回新版 CSV 导入/);
+});
+
 test('导入提交成功后清空文件与预检状态，防止重复提交同一文件', () => {
   // 页面组件无法在 node --test 渲染，用源码级断言锁定回归（同 desktopBridge 测试模式）
   const source = readFileSync(

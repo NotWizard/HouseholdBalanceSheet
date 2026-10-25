@@ -17,12 +17,15 @@ type RiskAnalyticsSectionProps = {
   volatilityData?: VolatilityItem[];
   volatilityError: unknown;
   volatilityIsError: boolean;
+  volatilityIsLoading: boolean;
   correlationData?: CorrelationData;
   correlationError: unknown;
   correlationIsError: boolean;
+  correlationIsLoading: boolean;
   rebalanceData?: RebalanceData;
   rebalanceError: unknown;
   rebalanceIsError: boolean;
+  rebalanceIsLoading: boolean;
   baseCurrency: string;
 };
 
@@ -30,12 +33,15 @@ export function RiskAnalyticsSection({
   volatilityData,
   volatilityError,
   volatilityIsError,
+  volatilityIsLoading,
   correlationData,
   correlationError,
   correlationIsError,
+  correlationIsLoading,
   rebalanceData,
   rebalanceError,
   rebalanceIsError,
+  rebalanceIsLoading,
   baseCurrency,
 }: RiskAnalyticsSectionProps) {
   return (
@@ -53,6 +59,8 @@ export function RiskAnalyticsSection({
         <CardContent>
           {volatilityIsError ? (
             <ErrorState text={`波动率数据加载失败：${formatError(volatilityError)}`} />
+          ) : volatilityIsLoading ? (
+            <div role="status" aria-label="正在加载波动率数据"><Skeleton className="h-[320px] w-full" /></div>
           ) : (volatilityData ?? []).length > 0 ? (
             <Suspense fallback={<Skeleton className="h-[320px] w-full" />}>
               <VolatilityChart data={volatilityData ?? []} />
@@ -71,6 +79,8 @@ export function RiskAnalyticsSection({
         <CardContent>
           {correlationIsError ? (
             <ErrorState text={`相关性矩阵加载失败：${formatError(correlationError)}`} />
+          ) : correlationIsLoading ? (
+            <div role="status" aria-label="正在加载相关性数据"><Skeleton className="mx-auto h-[420px] w-full max-w-[580px]" /></div>
           ) : (correlationData?.assets.length ?? 0) < 2 ? (
             <EmptyState icon={<AlertTriangle className="h-5 w-5 text-amber-500" />} text="数据样本不足，无法计算相关性矩阵。" />
           ) : (
@@ -93,6 +103,8 @@ export function RiskAnalyticsSection({
         <CardContent>
           {rebalanceIsError ? (
             <ErrorState text={`再平衡提醒加载失败：${formatError(rebalanceError)}`} />
+          ) : rebalanceIsLoading ? (
+            <div role="status" aria-label="正在加载再平衡提醒"><Skeleton className="h-32 w-full" /></div>
           ) : !rebalanceData?.valid ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-6 text-sm text-amber-900">
               <p className="font-medium">
@@ -117,7 +129,7 @@ export function RiskAnalyticsSection({
           ) : rebalanceData.items.length === 0 ? (
             <EmptyState icon={<Sparkles className="h-5 w-5 text-primary" />} text="当前配置在阈值范围内。" />
           ) : (
-            <Table>
+            <Table className="min-w-[960px] [&_td:not(:first-child)]:whitespace-nowrap">
               <TableHeader>
                 <TableRow>
                   <TableHead>资产</TableHead>
@@ -134,7 +146,7 @@ export function RiskAnalyticsSection({
               <TableBody>
                 {rebalanceData.items.map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell className="font-medium">{row.name}</TableCell>
+                    <TableCell className="max-w-64 break-words font-medium">{row.name}</TableCell>
                     <TableCell>{row.member_name}</TableCell>
                     <TableCell className={row.adjustment_amount >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
                       {row.adjustment_amount >= 0 ? '增持 ' : '减持 '}

@@ -24,17 +24,17 @@ test('折线图和币种柱状图收紧 grid，避免与 containLabel 形成双�
   assert.deepEqual(CURRENCY_EXPOSURE_CHART_GRID, {
     left: 8,
     right: 16,
-    top: 36,
+    top: 56,
     bottom: 8,
     containLabel: true,
   });
 });
 
-test('热力图和桑基图不会继续默认截断左侧文本', () => {
+test('热力图和桑基图为标签保留边距，超长轴名不挤占其他行', () => {
   assert.deepEqual(CORRELATION_HEATMAP_Y_AXIS_LABEL, {
     color: '#8b90b7',
     width: 88,
-    overflow: 'break',
+    overflow: 'truncate',
     lineHeight: 14,
     margin: 14,
   });
@@ -83,7 +83,9 @@ test('波动率图和币种拆分图为长标签保留可读布局', () => {
   assert.deepEqual(CURRENCY_BREAKDOWN_LABEL, {
     color: '#4b5070',
     width: 126,
-    overflow: 'break',
+    alignTo: 'edge',
+    edgeDistance: 8,
+    overflow: 'truncate',
     lineHeight: 16,
   });
   assert.deepEqual(CURRENCY_BREAKDOWN_LABEL_LINE, {

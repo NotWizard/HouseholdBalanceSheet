@@ -22,5 +22,5 @@ export function TrendChart({ dates, totalAsset, totalLiability, netAsset }: Prop
     [dates, totalAsset, totalLiability, netAsset]
   );
 
-  return <ECharts option={option} style={{ height: 360 }} />;
+  return <ECharts notMerge option={option} style={{ height: 360 }} />;
 }

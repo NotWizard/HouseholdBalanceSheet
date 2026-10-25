@@ -18,5 +18,5 @@ export function SankeyChart({ data }: Props) {
   const chartHeight = useMemo(() => getSankeyChartHeight(data), [data]);
   const option = useMemo(() => buildSankeyChartOption(data), [data]);
 
-  return <ECharts option={option} style={{ height: chartHeight }} />;
+  return <div className="overflow-x-auto"><div className="min-w-[760px]"><ECharts option={option} style={{ height: chartHeight }} /></div></div>;
 }

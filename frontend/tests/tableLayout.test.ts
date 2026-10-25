@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import test from 'node:test';
+
+test('所有共用表格在自身容器滚动，表头保持横排；圆环图完整名称仍在数据与提示中', () => {
+  const table = readFileSync(resolve(process.cwd(), 'src/components/ui/table.tsx'), 'utf8');
+  assert.match(table, /<div className="w-full overflow-x-auto"><table/);
+  assert.match(table, /h-10 whitespace-nowrap/);
+  const chart = readFileSync(resolve(process.cwd(), 'src/components/charts/chartOptions.ts'), 'utf8');
+  const breakdown = chart.slice(chart.indexOf('export function buildCurrencyBreakdownChartOption'), chart.indexOf('export function buildSankeyChartOption'));
+  assert.match(breakdown, /confine: true/);
+  assert.match(breakdown, /escapeHtml\(params.name\)/);
+  assert.match(breakdown, /name: item.name/);
+  assert.match(breakdown, /minShowLabelAngle: 2/);
+  assert.match(breakdown, /query: \{ maxWidth: 420 \}/);
+  assert.match(breakdown, /alignTo: 'edge', edgeDistance: 4/);
+  assert.match(breakdown, /overflow-wrap:anywhere/);
+  const card = readFileSync(resolve(process.cwd(), 'src/components/ui/card.tsx'), 'utf8');
+  assert.match(card, /min-w-0 rounded/);
+  const sankey = readFileSync(resolve(process.cwd(), 'src/components/charts/SankeyChart.tsx'), 'utf8');
+  assert.match(sankey, /overflow-x-auto/);
+  assert.match(sankey, /min-w-\[760px\]/);
+  assert.match(chart, /depth: node.depth - firstDepth/);
+  const date = readFileSync(resolve(process.cwd(), 'src/components/analytics/AnalyticsDateRangePicker.tsx'), 'utf8');
+  assert.match(date, /flex-col items-start justify-center/);
+  assert.match(date, /whitespace-nowrap text-sm font-semibold tabular-nums/);
+  assert.match(date, /max-h-\[50vh\].*overflow-y-auto/);
+  const cashflow = readFileSync(resolve(process.cwd(), 'src/pages/CashflowPage.tsx'), 'utf8');
+  assert.match(cashflow, /max-w-full whitespace-normal text-left/);
+  assert.match(cashflow, /grid min-w-0 grid-cols-1 gap-3 break-words/);
+  const overview = readFileSync(resolve(process.cwd(), 'src/pages/OverviewPage.tsx'), 'utf8');
+  assert.match(overview, /group min-w-0 rounded/);
+  assert.match(overview, /min-w-0 break-words text-sm font-semibold/);
+  assert.match(overview, /break-words text-xl.*lg:text-2xl 2xl:text-3xl/);
+});

@@ -84,13 +84,13 @@ function DateSegmentTrigger({
       aria-label={`选择${label}`}
       onClick={onClick}
       className={cn(
-        'group flex h-12 w-full items-center gap-2 rounded-[16px] px-3 text-left transition-colors duration-200 hover:bg-slate-50',
+        'group flex h-14 w-full flex-col items-start justify-center gap-0.5 rounded-[16px] px-3 text-left transition-colors duration-200 hover:bg-slate-50 xl:h-12 xl:flex-row xl:items-center xl:gap-2',
         isActive && 'bg-slate-50',
         className
       )}
     >
       <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{label}</span>
-      <span className="truncate text-sm font-semibold text-slate-900">{formatDateValue(value)}</span>
+      <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-slate-900">{formatDateValue(value)}</span>
     </button>
   );
 }
@@ -252,7 +252,7 @@ export function AnalyticsDateRangePicker({
             <div
               role="dialog"
               aria-label={openField === 'start' ? '选择开始日期' : '选择结束日期'}
-              className="absolute right-0 top-full z-50 mt-3 w-full max-w-[340px] rounded-[22px] border border-slate-200 bg-white p-4"
+              className="absolute right-0 top-full z-50 mt-3 max-h-[50vh] w-full max-w-[340px] overflow-y-auto rounded-[22px] border border-slate-200 bg-white p-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>

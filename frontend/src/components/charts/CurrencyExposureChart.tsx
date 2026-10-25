@@ -22,5 +22,11 @@ export function CurrencyExposureChart({ data, baseCurrency = 'CNY' }: Props) {
     [data, baseCurrency]
   );
 
-  return <ECharts option={option} style={{ height: 360 }} />;
+  return (
+    <div className="overflow-x-auto">
+      <div style={{ minWidth: Math.max(480, data.length * 220) }}>
+        <ECharts option={option} style={{ height: 360 }} />
+      </div>
+    </div>
+  );
 }

@@ -50,6 +50,27 @@ test('resolveAnalyticsDateRange 会在未初始化时回退到后端 date bounds
   );
 });
 
+test('持久日期超出当前账本历史时收敛到有效范围，保留仍有效的用户选择', async () => {
+  const { resolveAnalyticsDateRange } = await import('../src/components/analytics/analyticsPageState.ts');
+  const bounds = { start_date: '2026-08-27', end_date: '2026-10-25' };
+  for (const storedRange of [
+    { startDate: '2026-06-28', endDate: '2026-07-03' },
+    { startDate: '2027-01-01', endDate: '2027-02-01' },
+    { startDate: '', endDate: '' },
+    { startDate: '2026-10-20', endDate: '2026-09-01' },
+  ]) {
+    assert.deepEqual(resolveAnalyticsDateRange({ storedRange, initialized: true, bounds }),
+      { startDate: bounds.start_date, endDate: bounds.end_date });
+  }
+  assert.deepEqual(resolveAnalyticsDateRange({ initialized: true, bounds,
+    storedRange: { startDate: '2026-08-20', endDate: '2026-10-18' } }),
+    { startDate: '2026-08-27', endDate: '2026-10-18' });
+  const storedRange = { startDate: '2026-09-01', endDate: '2026-10-30' };
+  assert.deepEqual(resolveAnalyticsDateRange({ initialized: true, bounds, storedRange }),
+    { startDate: '2026-09-01', endDate: '2026-10-25' });
+  assert.deepEqual(resolveAnalyticsDateRange({ initialized: true, storedRange }), storedRange);
+});
+
 test('applyStartDateChange 会在开始日期晚于结束日期时同步收口 endDate', async () => {
   const { applyStartDateChange } = await import('../src/components/analytics/analyticsPageState.ts');
 

@@ -120,7 +120,7 @@ export function MembersPage() {
                   <TableRow key={member.id}>
                     <TableCell className="font-medium">{member.name}</TableCell>
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="icon" onClick={() => handleDelete(member.id, member.name)}>
+                      <Button variant="ghost" size="icon" onClick={() => handleDelete(member.id, member.name)} aria-label={`删除成员 ${member.name}`}>
                         <Trash2 className="h-4 w-4 text-rose-500" />
                       </Button>
                     </TableCell>

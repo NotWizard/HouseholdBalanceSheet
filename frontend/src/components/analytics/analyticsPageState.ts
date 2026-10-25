@@ -12,13 +12,18 @@ export function resolveAnalyticsDateRange(options: {
   bounds?: AnalyticsDateBounds;
 }): AnalyticsDateRange {
   const { storedRange, initialized, bounds } = options;
-  if (initialized || !bounds) {
+  if (!bounds) {
     return storedRange;
   }
-
+  const fullRange = { startDate: bounds.start_date, endDate: bounds.end_date };
+  if (
+    !initialized || !storedRange.startDate || !storedRange.endDate ||
+    storedRange.startDate > storedRange.endDate ||
+    storedRange.endDate < bounds.start_date || storedRange.startDate > bounds.end_date
+  ) return fullRange;
   return {
-    startDate: bounds.start_date ?? '',
-    endDate: bounds.end_date ?? '',
+    startDate: storedRange.startDate < bounds.start_date ? bounds.start_date : storedRange.startDate,
+    endDate: storedRange.endDate > bounds.end_date ? bounds.end_date : storedRange.endDate,
   };
 }
 

@@ -114,7 +114,7 @@ export function EntryHoldingsTable({
 
   return (
     <div className="overflow-x-auto">
-      <Table>
+      <Table className="min-w-[880px] [&_th]:whitespace-nowrap">
         <TableHeader>
           <TableRow>
             <TableHead className="w-12 px-3">
@@ -355,16 +355,16 @@ function EntryHoldingRowBase({
           aria-label={`选择 ${row.name}`}
         />
       </TableCell>
-      <TableCell className="font-medium">{row.name}</TableCell>
+      <TableCell className="max-w-64 break-words font-medium">{row.name}</TableCell>
       <TableCell>
         <Badge variant={isAsset ? 'default' : 'secondary'}>{isAsset ? '资产' : '负债'}</Badge>
       </TableCell>
-      <TableCell>{memberName}</TableCell>
+      <TableCell className="max-w-40 break-words">{memberName}</TableCell>
       <TableCell>{row.currency}</TableCell>
-      <TableCell className="text-right">
+      <TableCell className="whitespace-nowrap text-right">
         {formatCurrency(row.amount_original, row.currency)}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="whitespace-nowrap text-right">
         {formatCurrency(row.amount_base, baseCurrency)}
       </TableCell>
       <TableCell className={cn('text-right tabular-nums', ratioCellClass)}>
@@ -372,13 +372,14 @@ function EntryHoldingRowBase({
       </TableCell>
       <TableCell>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="icon" onClick={handleEditClick}>
+          <Button variant="ghost" size="icon" onClick={handleEditClick} aria-label={`编辑 ${row.name}`}>
             <Pencil className="h-4 w-4" />
           </Button>
           <Button
             variant="ghost"
             size="icon"
             onClick={handleDeleteClick}
+            aria-label={`删除 ${row.name}`}
             disabled={deletePending}
           >
             <Trash2 className="h-4 w-4 text-rose-500" />

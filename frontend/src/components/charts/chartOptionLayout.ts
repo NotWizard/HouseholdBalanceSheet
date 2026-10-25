@@ -26,7 +26,7 @@ export const VOLATILITY_Y_AXIS_NAME_GAP = 44;
 export const CORRELATION_HEATMAP_Y_AXIS_LABEL = {
   color: '#8b90b7',
   width: 88,
-  overflow: 'break',
+  overflow: 'truncate',
   lineHeight: 14,
   margin: 14,
 } as const;
@@ -34,7 +34,7 @@ export const CORRELATION_HEATMAP_Y_AXIS_LABEL = {
 export const CURRENCY_EXPOSURE_CHART_GRID = {
   left: 8,
   right: 16,
-  top: 36,
+  top: 56,
   bottom: 8,
   containLabel: true,
 } as const;
@@ -42,7 +42,9 @@ export const CURRENCY_EXPOSURE_CHART_GRID = {
 export const CURRENCY_BREAKDOWN_LABEL = {
   color: '#4b5070',
   width: 126,
-  overflow: 'break',
+  alignTo: 'edge',
+  edgeDistance: 8,
+  overflow: 'truncate',
   lineHeight: 16,
 } as const;
 

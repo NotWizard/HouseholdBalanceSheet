@@ -1,6 +1,6 @@
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, Suspense, lazy, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Globe, Info, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Banknote, Globe, Info, Receipt, Scale, Wallet } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { Badge } from '../components/ui/badge';
@@ -10,13 +10,15 @@ import { Skeleton } from '../components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { PageHeader } from '../components/layout/PageHeader';
 import { cn } from '../lib/cn';
+import { CASHFLOW_COLORS, FINANCIAL_COLORS } from '../lib/financialColors';
 import { queryKeys } from '../services/holdingRelatedQueries';
 import { fetchRebalance, fetchTrend } from '../services/analytics';
 import { fetchHoldings } from '../services/holdings';
 import { fetchSettings } from '../services/settings';
+import { fetchCashflowAnalytics } from '../services/cashflows';
 import { formatCurrency, formatPercent } from '../utils/format';
-import { SparklineTrend } from '../components/charts/SparklineTrend';
-import { CashflowOverview } from '../components/cashflow/CashflowOverview';
+
+const TrendChart = lazy(() => import('../components/charts/TrendChart').then((module) => ({ default: module.TrendChart })));
 
 function calcChangePct(current: number, previous: number | null): number | null {
   if (previous == null || previous === 0) {
@@ -58,6 +60,15 @@ export function OverviewPage() {
   });
   const rebalanceQuery = useQuery({ queryKey: queryKeys.rebalance.scope('overview'), queryFn: () => fetchRebalance(), ...OVERVIEW_QUERY_OPTIONS });
   const settingsQuery = useQuery({ queryKey: queryKeys.settings.all(), queryFn: fetchSettings, ...OVERVIEW_QUERY_OPTIONS });
+  const cashflowQuery = useQuery({
+    queryKey: ['cashflow', 'overview'],
+    queryFn: () => fetchCashflowAnalytics([], 'month'),
+    ...OVERVIEW_QUERY_OPTIONS,
+  });
+  const cashflow = cashflowQuery.data;
+  const cashflowCaption = cashflowQuery.isError
+    ? cashflow ? '刷新失败，显示最近一次估算' : '估算加载失败，请进入现金流页面重试'
+    : '预计月均 · 大项估算';
   const baseCurrency = settingsQuery.data?.base_currency ?? 'CNY';
 
   const queries = [trendQuery, holdingsQuery, settingsQuery, rebalanceQuery];
@@ -134,7 +145,6 @@ export function OverviewPage() {
         }
       />
 
-      <CashflowOverview />
       {allNetworkError && !anyLoading ? (
         <Card className="border-amber-200 bg-amber-50/50">
           <CardContent className="flex items-start gap-2 p-4 text-sm text-amber-700">
@@ -168,6 +178,7 @@ export function OverviewPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <MetricCard
             title="净资产"
+            color={FINANCIAL_COLORS.netAsset}
             value={formatCurrency(latest.netAsset, baseCurrency)}
             delta={formatDelta(latest.netAssetDelta)}
             positive={(latest.netAssetDelta ?? 0) >= 0}
@@ -176,6 +187,7 @@ export function OverviewPage() {
           />
           <MetricCard
             title="总资产"
+            color={FINANCIAL_COLORS.asset}
             value={formatCurrency(latest.totalAsset, baseCurrency)}
             delta={formatDelta(latest.totalAssetDelta)}
             positive={(latest.totalAssetDelta ?? 0) >= 0}
@@ -184,6 +196,7 @@ export function OverviewPage() {
           />
           <MetricCard
             title="总负债"
+            color={FINANCIAL_COLORS.liability}
             value={formatCurrency(latest.totalLiability, baseCurrency)}
             delta={formatDelta(latest.totalLiabilityDelta)}
             positive={(latest.totalLiabilityDelta ?? 0) <= 0}
@@ -193,18 +206,52 @@ export function OverviewPage() {
           <MetricCard
             title="基准币"
             value={settingsQuery.data?.base_currency ?? '--'}
-            delta={settingsQuery.data ? `汇率源 ${settingsQuery.data.fx_provider}` : '读取设置中'}
-            positive
+            caption={settingsQuery.data ? `汇率源 ${settingsQuery.data.fx_provider}` : '读取设置中'}
             icon={<Globe className="h-4 w-4" />}
             loading={settingsQuery.isLoading}
           />
         </div>
       )}
 
+      <div className="grid gap-4 lg:grid-cols-3">
+        <MetricCard
+          title="预计收入"
+          value={cashflow ? formatCurrency(Number(cashflow.income), cashflow.base_currency) : '—'}
+          color={CASHFLOW_COLORS.income}
+          caption={cashflowCaption}
+          icon={<Banknote className="h-4 w-4" />}
+          loading={cashflowQuery.isPending}
+        />
+        <MetricCard
+          title="预计支出"
+          value={cashflow ? formatCurrency(Number(cashflow.expense), cashflow.base_currency) : '—'}
+          color={CASHFLOW_COLORS.expense}
+          caption={cashflowCaption}
+          icon={<Receipt className="h-4 w-4" />}
+          loading={cashflowQuery.isPending}
+        />
+        <MetricCard
+          title="预计结余"
+          value={cashflow ? formatCurrency(Number(cashflow.balance), cashflow.base_currency) : '—'}
+          color={cashflow && Number(cashflow.balance) < 0 ? CASHFLOW_COLORS.deficit : CASHFLOW_COLORS.surplus}
+          caption={cashflowCaption}
+          icon={<Scale className="h-4 w-4" />}
+          loading={cashflowQuery.isPending}
+        />
+      </div>
+      {cashflow?.unconverted.length ? (
+        <p className="text-sm text-amber-700">{cashflow.unconverted.length} 项收支缺少汇率，暂未计入估算。请前往现金流页面补齐。</p>
+      ) : null}
+
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader className="pb-1">
             <CardTitle className="text-sm">资产总览趋势</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              {trendQuery.data?.net_asset.some((value) => value < 0)
+                ? '本区间存在负净资产，按实际金额分别展示三条趋势。'
+                : '净资产与负债堆积组成总资产，蓝线表示总资产合计。'}
+            </p>
           </CardHeader>
           <CardContent>
             {trendQuery.isError && !isNetworkError(trendQuery.error) ? (
@@ -214,14 +261,16 @@ export function OverviewPage() {
               </div>
             ) : null}
             {trendUnavailable ? null : trendQuery.data ? (
-              <SparklineTrend
-                dates={trendQuery.data.dates}
-                totalAsset={trendQuery.data.total_asset}
-                totalLiability={trendQuery.data.total_liability}
-                netAsset={trendQuery.data.net_asset}
-              />
+              <Suspense fallback={<Skeleton className="h-[360px] w-full" />}>
+                <TrendChart
+                  dates={trendQuery.data.dates}
+                  totalAsset={trendQuery.data.total_asset}
+                  totalLiability={trendQuery.data.total_liability}
+                  netAsset={trendQuery.data.net_asset}
+                />
+              </Suspense>
             ) : (
-              <Skeleton className="h-72 w-full" />
+              <Skeleton className="h-[360px] w-full" />
             )}
           </CardContent>
         </Card>
@@ -325,10 +374,10 @@ export function OverviewPage() {
               {rebalanceQuery.data.items.map((item) => (
                 <div
                   key={item.id}
-                  className="group rounded-2xl border border-border/60 bg-surface-subtle p-4 transition-all hover:bg-card hover:shadow-card"
+                  className="group min-w-0 rounded-2xl border border-border/60 bg-surface-subtle p-4 transition-all hover:bg-card hover:shadow-card"
                 >
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="truncate text-sm font-semibold">{item.name}</p>
+                  <div className="mb-2 flex items-start justify-between gap-2">
+                    <p className="min-w-0 break-words text-sm font-semibold">{item.name}</p>
                     <Badge variant={item.status === '超配' ? 'danger' : 'success'}>
                       {item.status}
                     </Badge>
@@ -381,13 +430,17 @@ function MetricCard({
   positive,
   icon,
   loading,
+  color,
+  caption,
 }: {
   title: string;
   value: string;
-  delta: string;
-  positive: boolean;
+  delta?: string;
+  positive?: boolean;
   icon: ReactNode;
   loading: boolean;
+  color?: string;
+  caption?: string;
 }) {
   return (
     <Card className="surface-card-interactive">
@@ -396,7 +449,7 @@ function MetricCard({
           <CardTitle className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             {title}
           </CardTitle>
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-accent-foreground" style={color ? { color, backgroundColor: `${color}14` } : undefined}>
             {icon}
           </div>
         </div>
@@ -405,9 +458,10 @@ function MetricCard({
         {loading ? (
           <Skeleton className="h-9 w-32" />
         ) : (
-          <p className="text-3xl font-semibold tracking-tight tabular-nums text-foreground">{value}</p>
+          <p className="break-words text-xl font-semibold tracking-tight tabular-nums text-foreground lg:text-2xl 2xl:text-3xl" style={{ color }}>{value}</p>
         )}
-        <div className="mt-3 flex items-center gap-2 text-xs">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          {caption ? <span className="text-muted-foreground">{caption}</span> : <>
           <span
             className={cn(
               'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-medium',
@@ -420,6 +474,7 @@ function MetricCard({
             {delta}
           </span>
           <span className="text-muted-foreground">对比上期</span>
+          </>}
         </div>
       </CardContent>
     </Card>
