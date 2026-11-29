@@ -31,6 +31,9 @@
 
 ### Changed
 
+- 同步 `FRONTEND.md` v1.2.0，区分交付约束与默认选型，补全 48 个场景的更换条件、验收方法和官方参考。
+- Sync `FRONTEND.md` v1.2.0 with delivery requirements, default choices, switching criteria, acceptance checks and official references across 48 scenarios.
+
 - 总览改为两行共七张指标卡：净资产/总资产/总负债/基准币在前，预计月均收入/支出/结余在后；收支卡复用同一结构并明确估算口径，基准币不再误标为历史涨跌。首页趋势直接复用分析看板的堆积图与负净资产回退，移除被替代的迷你趋势和顶部收支大卡。收入蓝、支出红、结余绿同步应用到现金流图表。
 - Arrange overview metrics into four balance-sheet/currency cards followed by three monthly income/expense/surplus cards using the same structure and explicit estimate captions. Remove the misleading currency comparison caption. Reuse the analytics stacked trend and negative-net-asset fallback, removing the superseded mini-chart and top cash-flow panel. Keep cash-flow income blue, expense red and surplus green throughout.
 
