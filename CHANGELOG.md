@@ -8,6 +8,9 @@
 
 ### Added
 
+- 在根目录加入 `FRONTEND.md` v0.1.2，并从 `AGENTS.md` 引用，供前端开发与审查使用。
+- Reference the shared frontend development and review guidelines in `FRONTEND.md` from `AGENTS.md`.
+
 - 新增本地 Web 启动器，复用现有前后端，仅监听本机地址，自动选端口、打开浏览器、保留固定用户账本并防止同账本重复启动。浏览器通过受限入口取得 HttpOnly 会话授权，写操作校验同源；桌面 Token 鉴权保持兼容。新增独立 ZIP 打包、解压后的持久化冒烟检查及手动 Windows x64 构建工作流，不自动发布或升级版本。
 - Add a local Web launcher reusing the frontend/backend with loopback-only binding, automatic ports, browser opening, persistent per-user ledgers and a single instance per ledger. Bootstrap an HttpOnly browser session and require same-origin writes while retaining desktop token authentication. Add standalone ZIP packaging, smoke checks against the unpacked archive and a manual Windows x64 workflow, without publishing or changing versions.
 
