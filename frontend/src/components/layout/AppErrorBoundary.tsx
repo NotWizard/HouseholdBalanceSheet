@@ -1,4 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Button } from '../ui/button';
+import { shellCopy } from '../../content/shell';
 
 type AppErrorBoundaryProps = {
   children: ReactNode;
@@ -41,31 +43,25 @@ export class AppErrorBoundary extends Component<
 
   override render(): ReactNode {
     if (this.state.error) {
-      const message =
-        this.state.error.message?.length > 0
-          ? this.state.error.message
-          : '页面渲染出错';
       return (
         <div className="flex min-h-[80vh] flex-col items-center justify-center gap-4 px-6 text-center">
-          <div className="text-base font-medium text-foreground">页面出现问题</div>
+          <div role="alert" className="text-base font-medium text-foreground">{shellCopy.pageFailed}</div>
           <div className="max-w-xl text-sm text-muted-foreground break-words">
-            {message}
+            {shellCopy.recovery}
           </div>
           <div className="flex gap-3">
-            <button
+            <Button
               type="button"
               onClick={this.handleRetry}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
             >
-              重试
-            </button>
-            <button
+              {shellCopy.retry}
+            </Button>
+            <Button variant="outline"
               type="button"
               onClick={() => window.location.reload()}
-              className="rounded-md border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
             >
-              重新加载应用
-            </button>
+              {shellCopy.reload}
+            </Button>
           </div>
         </div>
       );

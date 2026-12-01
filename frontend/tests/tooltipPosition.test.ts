@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { calculateTooltipPosition } from '../src/components/ui/tooltipPosition.ts';
 
-const FRONTEND_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('Tooltip 靠近视口左下角时向上翻转并保持完整可见', () => {
   const position = calculateTooltipPosition(
@@ -34,15 +30,4 @@ test('Tooltip 靠近视口右侧时保持向下并收回视口内', () => {
     top: 128,
     placement: 'bottom',
   });
-});
-
-test('Tooltip 通过 Portal 脱离弹窗滚动容器', () => {
-  const source = readFileSync(
-    resolve(FRONTEND_ROOT, 'src/components/ui/tooltip.tsx'),
-    'utf8'
-  );
-
-  assert.match(source, /createPortal/);
-  assert.match(source, /className="pointer-events-none fixed/);
-  assert.doesNotMatch(source, /absolute right-0 top-full/);
 });

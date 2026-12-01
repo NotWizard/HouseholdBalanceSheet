@@ -1,3 +1,4 @@
+import { entryCopy } from '../../content/entryCopy';
 import { formatCurrency } from '../../utils/format';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -52,20 +53,18 @@ export function EntryBulkDeleteDialogs({
     <>
       <Dialog
         open={singleDeleteTarget != null}
-        title="删除该条目？"
-        description="删除后将立即刷新录入列表、快照与分析看板数据。"
+        title={entryCopy.deleteTitle}
+        description={entryCopy.deleteDescription}
         onClose={onCloseSingleDelete}
         footer={
           <>
-            <Button variant="outline" onClick={onCloseSingleDelete}>
-              取消
-            </Button>
+            <Button variant="outline" onClick={onCloseSingleDelete}>{entryCopy.cancel}</Button>
             <Button
               variant="destructive"
               onClick={onSubmitSingleDelete}
               disabled={singleDeletePending}
             >
-              {singleDeletePending ? '删除中...' : '确认删除'}
+              {singleDeletePending ? entryCopy.deleting : entryCopy.confirmDelete}
             </Button>
           </>
         }
@@ -78,7 +77,7 @@ export function EntryBulkDeleteDialogs({
                   singleDeleteTarget.type === 'asset' ? 'default' : 'secondary'
                 }
               >
-                {singleDeleteTarget.type === 'asset' ? '资产' : '负债'}
+                {singleDeleteTarget.type === 'asset' ? entryCopy.asset : entryCopy.liability}
               </Badge>
               <span className="font-medium">{singleDeleteTarget.name}</span>
               <span className="text-muted-foreground">
@@ -88,28 +87,24 @@ export function EntryBulkDeleteDialogs({
                 )}
               </span>
             </div>
-            <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3 text-sm text-rose-700">
-              此操作不可撤销，该条目将从当前账本中删除。
-            </div>
+            <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-3 text-sm text-negative">{entryCopy.singleDeleteWarning}</div>
           </div>
         ) : null}
       </Dialog>
       <Dialog
         open={selectedDeleteOpen}
-        title="批量删除已选条目"
-        description="删除后将立即刷新录入列表、快照与分析看板数据。"
+        title={entryCopy.deleteSelectedTitle}
+        description={entryCopy.deleteDescription}
         onClose={onCloseSelectedDelete}
         footer={
           <>
-            <Button variant="outline" onClick={onCloseSelectedDelete}>
-              取消
-            </Button>
+            <Button variant="outline" onClick={onCloseSelectedDelete}>{entryCopy.cancel}</Button>
             <Button
               variant="destructive"
               onClick={onSubmitDeleteSelected}
               disabled={pending || selectedSummary.count === 0}
             >
-              {pending ? '删除中...' : `删除已选（${selectedSummary.count}）`}
+              {pending ? entryCopy.deleting : entryCopy.deleteSelectedCount(selectedSummary.count)}
             </Button>
           </>
         }
@@ -118,46 +113,42 @@ export function EntryBulkDeleteDialogs({
           <SummaryCards
             summary={selectedSummary}
             baseCurrency={baseCurrency}
-            countLabel="已选条目"
+            countLabel={entryCopy.selectedItems}
           />
-          <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3 text-sm text-rose-700">
-            此操作不可撤销，将删除当前已勾选的资产与负债，并立即重建最新快照。
-          </div>
+          <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-3 text-sm text-negative">{entryCopy.selectedDeleteWarning}</div>
           {selectedSummary.previewNames.length > 0 ? (
-            <div className="text-sm text-muted-foreground">
-              示例条目：{selectedSummary.previewNames.join('、')}
+            <div className="text-sm text-muted-foreground">{entryCopy.exampleItems}{selectedSummary.previewNames.join('、')}
             </div>
           ) : null}
           {bulkDeleteError ? (
-            <p className="text-sm text-rose-600">{bulkDeleteError}</p>
+            <p className="text-sm text-negative">{bulkDeleteError}</p>
           ) : null}
         </div>
       </Dialog>
 
       <Dialog
         open={memberDeleteOpen}
-        title="按成员删除资产负债"
-        description="支持直接清空某个成员名下的全部资产和负债数据。"
+        title={entryCopy.memberDeleteTitle}
+        description={entryCopy.memberDeleteDescription}
         onClose={onCloseMemberDelete}
         footer={
           <>
-            <Button variant="outline" onClick={onCloseMemberDelete}>
-              取消
-            </Button>
+            <Button variant="outline" onClick={onCloseMemberDelete}>{entryCopy.cancel}</Button>
             <Button
               variant="destructive"
               onClick={onSubmitDeleteByMember}
               disabled={pending || memberDeleteSummary.count === 0}
             >
-              {pending ? '删除中...' : '删除该成员全部数据'}
+              {pending ? entryCopy.deleting : entryCopy.deleteMemberItems}
             </Button>
           </>
         }
       >
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-sm text-muted-foreground">成员</label>
+            <label htmlFor="delete-by-member" className="mb-1 block text-sm text-muted-foreground">{entryCopy.member}</label>
             <Select
+              id="delete-by-member"
               value={memberDeleteId}
               onChange={(event) => onMemberDeleteIdChange(event.target.value)}
               options={memberDeleteOptions}
@@ -166,18 +157,15 @@ export function EntryBulkDeleteDialogs({
           <SummaryCards
             summary={memberDeleteSummary}
             baseCurrency={baseCurrency}
-            countLabel="待删除条目"
+            countLabel={entryCopy.pendingDeleteItems}
           />
-          <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3 text-sm text-rose-700">
-            将删除该成员名下全部资产与负债。删除完成后，录入列表与分析数据会立即刷新。
-          </div>
+          <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-3 text-sm text-negative">{entryCopy.memberDeleteWarning}</div>
           {memberDeleteSummary.previewNames.length > 0 ? (
-            <div className="text-sm text-muted-foreground">
-              示例条目：{memberDeleteSummary.previewNames.join('、')}
+            <div className="text-sm text-muted-foreground">{entryCopy.exampleItems}{memberDeleteSummary.previewNames.join('、')}
             </div>
           ) : null}
           {bulkDeleteError ? (
-            <p className="text-sm text-rose-600">{bulkDeleteError}</p>
+            <p className="text-sm text-negative">{bulkDeleteError}</p>
           ) : null}
         </div>
       </Dialog>
@@ -201,13 +189,13 @@ function SummaryCards({
         <div className="mt-1 text-lg font-semibold">{summary.count}</div>
       </div>
       <div className="rounded-lg border bg-secondary/20 p-3">
-        <div className="text-xs text-muted-foreground">资产 / 负债</div>
+        <div className="text-xs text-muted-foreground">{entryCopy.kindPair}</div>
         <div className="mt-1 text-lg font-semibold">
           {summary.assetCount} / {summary.liabilityCount}
         </div>
       </div>
       <div className="rounded-lg border bg-secondary/20 p-3">
-        <div className="text-xs text-muted-foreground">折算金额</div>
+        <div className="text-xs text-muted-foreground">{entryCopy.baseAmount}</div>
         <div className="mt-1 text-lg font-semibold">
           {formatCurrency(summary.totalBase, baseCurrency)}
         </div>

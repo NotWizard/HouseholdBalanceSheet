@@ -1,22 +1,16 @@
-import { Suspense, lazy, useRef, type ReactNode } from 'react';
+import { analysisCopy } from '../../content/analytics.ts';
+import { useRef, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Coins } from 'lucide-react';
 
 import { Badge } from '../ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
-import { Skeleton } from '../ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import type { CurrencyOverviewDetail, CurrencySummary } from '../../services/analytics';
 import { formatCurrencyLabel } from '../../utils/currency';
 import { formatCurrency, formatPercent } from '../../utils/format';
-import { FINANCIAL_COLORS } from '../../lib/financialColors';
 
-const CurrencyExposureChart = lazy(() =>
-  import('../charts/CurrencyExposureChart').then((module) => ({ default: module.CurrencyExposureChart }))
-);
-const CurrencyBreakdownChart = lazy(() =>
-  import('../charts/CurrencyBreakdownChart').then((module) => ({ default: module.CurrencyBreakdownChart }))
-);
+import { CurrencyBreakdownView, CurrencyExposureView } from '../charts/ChartViews';
 
 type CurrencyAnalyticsSectionProps = {
   currencySummaries: CurrencySummary[];
@@ -42,7 +36,7 @@ export function CurrencyAnalyticsSection({
       <div className="space-y-4">
         <Card>
           <CardContent className="p-8">
-            <ErrorState text={`币种汇总加载失败：${formatError(currencyOverviewError)}`} />
+            <ErrorState text={analysisCopy.currencyFailure(formatError(currencyOverviewError))} />
           </CardContent>
         </Card>
       </div>
@@ -53,7 +47,7 @@ export function CurrencyAnalyticsSection({
     return (
       <div className="space-y-4">
         <Card>
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">正在加载币种汇总...</CardContent>
+          <CardContent className="p-8 text-center text-sm text-muted-foreground">{analysisCopy.loadingCurrencySummary}</CardContent>
         </Card>
       </div>
     );
@@ -64,7 +58,7 @@ export function CurrencyAnalyticsSection({
       <div className="space-y-4">
         <Card>
           <CardContent className="p-8">
-            <EmptyState icon={<Coins className="h-5 w-5 text-primary" />} text="暂无币种汇总数据，录入资产负债后即可查看。" />
+            <EmptyState icon={<Coins className="h-5 w-5 text-primary" />} text={analysisCopy.noCurrencyData} />
           </CardContent>
         </Card>
       </div>
@@ -73,86 +67,80 @@ export function CurrencyAnalyticsSection({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <MetricCard
-          title="总资产"
+          title={analysisCopy.asset}
           value={formatCurrency(selectedSummary.total_asset, selectedSummary.currency)}
-          delta="选中币种资产总额"
-          color={FINANCIAL_COLORS.asset}
+          delta={analysisCopy.assetsInCurrency}
+          color="hsl(var(--primary))"
         />
         <MetricCard
-          title="总负债"
+          title={analysisCopy.debt}
           value={formatCurrency(selectedSummary.total_liability, selectedSummary.currency)}
-          delta="选中币种负债总额"
-          color={FINANCIAL_COLORS.liability}
+          delta={analysisCopy.debtsInCurrency}
+          color="hsl(var(--negative))"
         />
         <MetricCard
-          title="净资产"
+          title={analysisCopy.net}
           value={formatCurrency(selectedSummary.net_asset, selectedSummary.currency)}
-          delta="资产减去负债后的净敞口"
-          color={FINANCIAL_COLORS.netAsset}
+          delta={analysisCopy.currencyNet}
+          color="hsl(var(--positive))"
         />
         <MetricCard
-          title="条目数"
+          title={analysisCopy.itemCount}
           value={String(selectedSummary.asset_count + selectedSummary.liability_count)}
-          delta={`资产 ${selectedSummary.asset_count} / 负债 ${selectedSummary.liability_count}`}
+          delta={analysisCopy.itemCounts(selectedSummary.asset_count, selectedSummary.liability_count)}
         />
       </div>
 
       <Card>
         <CardHeader className="pb-1">
-          <CardTitle className="text-sm">各币种资产负债对比</CardTitle>
-          <CardDescription>为便于跨币种比较，这里统一按基准币 {baseCurrency} 折算展示。</CardDescription>
-          <p className="text-xs text-muted-foreground">柱顶显示折算金额，悬停查看完整数值；窄屏可左右滑动。</p>
+          <CardTitle className="text-sm">{analysisCopy.compareCurrency}</CardTitle>
+          <CardDescription>{analysisCopy.currencyComparisonPrefix}{baseCurrency}{analysisCopy.currencyComparisonSuffix}</CardDescription>
+          <p className="text-xs text-muted-foreground">{analysisCopy.fxChartHint}</p>
         </CardHeader>
         <CardContent>
-          <Suspense fallback={<Skeleton className="h-[360px] w-full" />}>
-            <CurrencyExposureChart data={currencySummaries} baseCurrency={baseCurrency} />
-          </Suspense>
+          <CurrencyExposureView data={currencySummaries} baseCurrency={baseCurrency} />
         </CardContent>
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader className="pb-1">
-            <CardTitle className="text-sm">{formatCurrencyLabel(selectedSummary.currency)}资产构成</CardTitle>
-            <CardDescription>查看该币种下每项资产占总资产的比例。</CardDescription>
+            <CardTitle className="text-sm">{formatCurrencyLabel(selectedSummary.currency)}{analysisCopy.compositionAsset}</CardTitle>
+            <CardDescription>{analysisCopy.assetCompositionHint}</CardDescription>
           </CardHeader>
           <CardContent>
-            <Suspense fallback={<Skeleton className="h-[360px] w-full" />}>
-              <CurrencyBreakdownChart
+            <CurrencyBreakdownView
                 currency={selectedSummary.currency}
                 items={selectedDetail.asset_breakdown}
-                emptyText="当前币种下暂无资产"
+                title={analysisCopy.compositionAsset} emptyText={analysisCopy.noAsset}
               />
-            </Suspense>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-1">
-            <CardTitle className="text-sm">{formatCurrencyLabel(selectedSummary.currency)}负债构成</CardTitle>
-            <CardDescription>查看该币种下每项负债占总负债的比例。</CardDescription>
+            <CardTitle className="text-sm">{formatCurrencyLabel(selectedSummary.currency)}{analysisCopy.compositionDebt}</CardTitle>
+            <CardDescription>{analysisCopy.debtCompositionHint}</CardDescription>
           </CardHeader>
           <CardContent>
-            <Suspense fallback={<Skeleton className="h-[360px] w-full" />}>
-              <CurrencyBreakdownChart
+            <CurrencyBreakdownView
                 currency={selectedSummary.currency}
                 items={selectedDetail.liability_breakdown}
-                emptyText="当前币种下暂无负债"
+                title={analysisCopy.compositionDebt} emptyText={analysisCopy.noDebt}
               />
-            </Suspense>
           </CardContent>
         </Card>
       </div>
 
       <Card>
         <CardHeader className="pb-1">
-          <CardTitle className="text-sm">{formatCurrencyLabel(selectedSummary.currency)}明细表</CardTitle>
-          <CardDescription>查看该币种下各项资产与负债的分类路径、金额和占比。</CardDescription>
+          <CardTitle className="text-sm">{formatCurrencyLabel(selectedSummary.currency)}{analysisCopy.detailTable}</CardTitle>
+          <CardDescription>{analysisCopy.detailHint}</CardDescription>
         </CardHeader>
         <CardContent>
-          <CurrencyDetailTable items={selectedDetail.items} currency={selectedSummary.currency} />
+          <CurrencyDetailTable items={selectedDetail.items} />
         </CardContent>
       </Card>
     </div>
@@ -162,10 +150,8 @@ export function CurrencyAnalyticsSection({
 // 单币种 items 上百条时 >50 走 react-virtual；<=50 直接 map。行高估为 48px，overscan 8。
 function CurrencyDetailTable({
   items,
-  currency,
 }: {
   items: CurrencyOverviewDetail['items'];
-  currency: string;
 }) {
   const parentRef = useRef<HTMLDivElement | null>(null);
   const shouldVirtualize = items.length > 50;
@@ -181,11 +167,11 @@ function CurrencyDetailTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>名称</TableHead>
-            <TableHead>类型</TableHead>
-            <TableHead>三级分类路径</TableHead>
-            <TableHead className="text-right">原币金额</TableHead>
-            <TableHead className="text-right">占比</TableHead>
+            <TableHead>{analysisCopy.name}</TableHead>
+            <TableHead>{analysisCopy.type}</TableHead>
+            <TableHead>{analysisCopy.classificationPath}</TableHead>
+            <TableHead className="text-right">{analysisCopy.rawAmount}</TableHead>
+            <TableHead className="text-right">{analysisCopy.share}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -194,7 +180,7 @@ function CurrencyDetailTable({
               <TableCell className="max-w-64 break-words font-medium">{item.name}</TableCell>
               <TableCell>
                 <Badge variant={item.type === 'asset' ? 'success' : 'danger'}>
-                  {item.type === 'asset' ? '资产' : '负债'}
+                  {item.type === 'asset' ? analysisCopy.assetType : analysisCopy.debtType}
                 </Badge>
               </TableCell>
               <TableCell className="text-muted-foreground">{item.category_path || '—'}</TableCell>
@@ -217,11 +203,11 @@ function CurrencyDetailTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>名称</TableHead>
-            <TableHead>类型</TableHead>
-            <TableHead>三级分类路径</TableHead>
-            <TableHead className="text-right">原币金额</TableHead>
-            <TableHead className="text-right">占比</TableHead>
+            <TableHead>{analysisCopy.name}</TableHead>
+            <TableHead>{analysisCopy.type}</TableHead>
+            <TableHead>{analysisCopy.classificationPath}</TableHead>
+            <TableHead className="text-right">{analysisCopy.rawAmount}</TableHead>
+            <TableHead className="text-right">{analysisCopy.share}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -237,7 +223,7 @@ function CurrencyDetailTable({
                 <TableCell className="max-w-64 break-words font-medium">{item.name}</TableCell>
                 <TableCell>
                   <Badge variant={item.type === 'asset' ? 'success' : 'danger'}>
-                    {item.type === 'asset' ? '资产' : '负债'}
+                    {item.type === 'asset' ? analysisCopy.assetType : analysisCopy.debtType}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-muted-foreground">{item.category_path || '—'}</TableCell>
@@ -274,9 +260,9 @@ function MetricCard({
         <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-2xl font-semibold" style={{ color }}>{value}</p>
+        <p className="break-words text-lg font-semibold tabular-nums md:text-2xl" style={{ color }}>{value}</p>
         <p className="mt-2 text-xs text-muted-foreground">
-          <span style={{ color }}>{delta}</span>
+          {delta}
         </p>
       </CardContent>
     </Card>
@@ -293,10 +279,10 @@ function EmptyState({ icon, text }: { icon: ReactNode; text: string }) {
 }
 
 function ErrorState({ text }: { text: string }) {
-  return <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-6 text-center text-sm text-rose-700">{text}</div>;
+  return <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-6 text-center text-sm text-negative">{text}</div>;
 }
 
 function formatError(error: unknown) {
-  return error instanceof Error ? error.message : '请求失败';
+  return error instanceof Error ? error.message : analysisCopy.requestFailed;
 }
 

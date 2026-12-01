@@ -14,17 +14,15 @@ export const TREND_CHART_GRID = {
 } as const;
 
 export const VOLATILITY_CHART_GRID = {
-  left: 64,
-  right: 16,
+  left: 4,
+  right: 48,
   top: 8,
-  bottom: 44,
+  bottom: 12,
   containLabel: true,
 } as const;
 
-export const VOLATILITY_Y_AXIS_NAME_GAP = 44;
-
 export const CORRELATION_HEATMAP_Y_AXIS_LABEL = {
-  color: '#8b90b7',
+  color: 'hsl(var(--muted-foreground))',
   width: 88,
   overflow: 'truncate',
   lineHeight: 14,
@@ -40,7 +38,7 @@ export const CURRENCY_EXPOSURE_CHART_GRID = {
 } as const;
 
 export const CURRENCY_BREAKDOWN_LABEL = {
-  color: '#4b5070',
+  color: 'hsl(var(--foreground))',
   width: 126,
   alignTo: 'edge',
   edgeDistance: 8,

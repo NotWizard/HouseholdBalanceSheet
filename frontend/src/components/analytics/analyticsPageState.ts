@@ -33,47 +33,8 @@ export function isAnalyticsDateRangeReady(
   return Boolean(range.startDate && range.endDate);
 }
 
-export function applyStartDateChange(
-  currentRange: AnalyticsDateRange,
-  startDate: string
-): AnalyticsDateRange {
-  if (!startDate) {
-    return currentRange;
-  }
-
-  return {
-    startDate,
-    endDate:
-      !currentRange.endDate || startDate > currentRange.endDate
-        ? startDate
-        : currentRange.endDate,
-  };
-}
-
-export function applyEndDateChange(
-  currentRange: AnalyticsDateRange,
-  endDate: string
-): AnalyticsDateRange {
-  if (!endDate) {
-    return currentRange;
-  }
-
-  return {
-    startDate:
-      !currentRange.startDate || endDate < currentRange.startDate
-        ? endDate
-        : currentRange.startDate,
-    endDate,
-  };
-}
-
-/**
- * settings 查询是否需要随视图启用：risk（再平衡金额符号）与 currency（折算基准）
- * 都要展示基准币；overview 不展示金额符号，省下这次请求。
- * 修复前只在 currency 视图启用，冷启动直达 risk 视图时基准币被错标为默认 'CNY'。
- */
 export function shouldLoadSettingsForView(view: AnalyticsViewLike): boolean {
-  return view === 'risk' || view === 'currency';
+  return view !== 'cashflow';
 }
 
 export function resolveNextSelectedCurrency(options: {

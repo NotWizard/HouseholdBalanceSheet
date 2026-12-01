@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { analysisCopy } from '../../content/analytics.ts';
+import { lazy, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import ReactECharts from 'echarts-for-react';
+import { ChartFrame } from '../charts/ChartFrame';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Select } from '../ui/select';
@@ -18,6 +19,8 @@ import { formatCurrency } from '../../utils/format';
 import { formatError } from '../../utils/formatError';
 import { CASHFLOW_COLORS } from '../../lib/financialColors';
 
+const CashflowSankey = lazy(() => import('../charts/CashflowSankey').then(m => ({ default: m.CashflowSankey })));
+
 export function CashflowAnalyticsSection() {
   const client = useQueryClient();
   const members = useQuery({
@@ -30,7 +33,7 @@ export function CashflowAnalyticsSection() {
   const ids = selected ?? members.data?.map((row) => row.id) ?? [];
   const query = useQuery({
     queryKey: ['cashflow', 'analytics', ids.join(','), grain],
-    queryFn: () => fetchCashflowAnalytics(ids, grain),
+    queryFn: ({signal}) => fetchCashflowAnalytics(ids, grain, signal),
   });
   const refresh = useMutation({
     mutationFn: () => postJSON('/fx/refresh', {}, { timeoutMs: 65_000 }),
@@ -42,10 +45,11 @@ export function CashflowAnalyticsSection() {
     <div className="min-w-0 space-y-5 break-words">
       <div className="flex flex-wrap items-center gap-3">
         <Button
+          aria-pressed={selected === null}
           variant={selected === null ? 'default' : 'outline'}
           onClick={() => setSelected(null)}
         >
-          全部成员
+          {analysisCopy.allMembers}
         </Button>
         {members.data?.map((member) => (
           <Button
@@ -65,43 +69,38 @@ export function CashflowAnalyticsSection() {
             <span className="min-w-0 break-words">{member.name}</span>
           </Button>
         ))}
-        <label className="flex items-center gap-2 text-sm">
-          均摊维度
-          <Select
+        <label className="flex items-center gap-2 text-sm">{analysisCopy.grain}<Select
             value={grain}
             onChange={(event) => setGrain(event.target.value)}
             options={[
-              { value: 'month', label: '预计月均' },
-              { value: 'week', label: '预计周均' },
+              { value: 'month', label: analysisCopy.monthly },
+              { value: 'week', label: analysisCopy.weekly },
             ]}
           />
         </label>
       </div>
+      {members.isError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{analysisCopy.memberFailure}<Button variant="outline" size="sm" onClick={() => members.refetch()} disabled={members.isFetching}>{analysisCopy.settingsRetryMembers}</Button></div>}
       {query.isError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {formatError(query.error)}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          {formatError(query.error)} <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => query.refetch()}>{analysisCopy.retryCashflow}</Button>
+        </div>
       ) : null}
       {!data ? (
-        <p className="text-sm text-muted-foreground">加载收支估算…</p>
+        query.isPending ? <p role="status" className="text-sm text-muted-foreground">{analysisCopy.pendingCashflow}</p> : null
       ) : (
         <>
           <CashflowSummary data={data} />
           <p className="text-xs text-muted-foreground">
-            当前大项估算，不是已发生流水；不包含单次项目。估值日 {data.as_of}
-            ，基准币 {data.base_currency}。
+            {analysisCopy.cashflowHint}{analysisCopy.valuationDay}{data.as_of}{analysisCopy.baseSuffix}{data.base_currency}。
           </p>
           {data.unconverted.length ? (
             <div className="rounded-xl bg-secondary p-4 text-sm">
-              {data.unconverted.length} 项缺少汇率，暂未计入汇总，不按零处理。
-              <Button
+              {data.unconverted.length}{analysisCopy.missingRates}<Button
                 className="ml-3"
                 variant="outline"
                 disabled={refresh.isPending}
                 onClick={() => refresh.mutate()}
-              >
-                刷新汇率
-              </Button>
+              >{analysisCopy.refreshRates}</Button>
               {refresh.isError ? (
                 <p role="alert">{formatError(refresh.error)}</p>
               ) : null}
@@ -115,7 +114,7 @@ export function CashflowAnalyticsSection() {
           <div className="grid gap-5 lg:grid-cols-3">
             <Card className="flex flex-col lg:col-span-2">
               <CardHeader>
-                <CardTitle>预计收支分配</CardTitle>
+                <CardTitle>{analysisCopy.cashflowAllocation}</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col justify-center">
                 <CashflowAllocation data={data} />
@@ -123,7 +122,7 @@ export function CashflowAnalyticsSection() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>支出分类贡献</CardTitle>
+                <CardTitle>{analysisCopy.expenses}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {data.breakdown
@@ -156,7 +155,7 @@ export function CashflowAnalyticsSection() {
                   ))}
                 {!data.breakdown.some((row) => row.direction === 'expense') ? (
                   <p className="text-sm text-muted-foreground">
-                    暂无支出大项。
+                    {analysisCopy.noExpenses}
                   </p>
                 ) : null}
               </CardContent>
@@ -164,82 +163,45 @@ export function CashflowAnalyticsSection() {
           </div>
           <Card>
             <CardHeader>
-              <CardTitle>现金流结构</CardTitle>
+              <CardTitle>{analysisCopy.cashflowFlow}</CardTitle>
               <p className="text-sm text-muted-foreground">
-                收入来源 → 所选成员汇总 →
-                支出与结余。仅展示估算结构，不推断实际转账。小屏可左右滑动查看完整流向。
+                {analysisCopy.flowDescription}
               </p>
             </CardHeader>
             <CardContent>
               {flow?.links.length ? (
-                <div className="overflow-x-auto">
-                  <div className="min-w-[680px]">
-                    <ReactECharts
-                      style={{ height: flow.height }}
-                      option={{
-                        tooltip: {
-                          renderMode: 'richText',
-                          formatter: (params: {
-                            data?: { labelText?: string };
-                            value?: number;
-                          }) =>
-                            `${params.data?.labelText ?? '预计流量'}\n${formatCurrency(Number(params.value ?? 0), data.base_currency)}`,
-                        },
-                        series: [
-                          {
-                            type: 'sankey',
-                            left: 190,
-                            right: 140,
-                            top: 30,
-                            bottom: 40,
-                            data: flow.nodes,
-                            links: flow.links,
-                            nodeWidth: 14,
-                            nodeGap: 18,
-                            layoutIterations: 32,
-                            emphasis: { focus: 'adjacency' },
-                            lineStyle: { color: 'source', opacity: 0.3 },
-                            label: {
-                              color: '#283249',
-                              fontSize: 12,
-                              width: 175,
-                              overflow: 'truncate',
-                            },
-                          },
-                        ],
-                      }}
-                    />
-                  </div>
-                </div>
+                <ChartFrame title={analysisCopy.cashflowFlow} height={flow.height} columns={[analysisCopy.source, analysisCopy.target, analysisCopy.amountColumn(analysisCopy.amount,data.base_currency)]} rows={() => {
+                  const labels = new Map(flow.nodes.map(n => [n.name, n.labelText]));
+                  return flow.links.map(link => [labels.get(link.source) ?? link.source, labels.get(link.target) ?? link.target, formatCurrency(link.value, data.base_currency)]);
+                }}>
+                  <CashflowSankey flow={flow} currency={data.base_currency} />
+                </ChartFrame>
               ) : (
                 <p className="py-10 text-center text-sm text-muted-foreground">
-                  暂无可均摊项目，请先在现金流页面添加大项。
+                  {analysisCopy.noFlow}
                 </p>
               )}
             </CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>成员对比</CardTitle>
+              <CardTitle>{analysisCopy.members}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="divide-y">
+              <div className="space-y-1">
                 {data.members.map((row) => (
                   <div
                     key={row.member_id}
-                    className="grid grid-cols-2 gap-3 py-3 text-sm md:grid-cols-4"
+                    className="grid grid-cols-2 gap-3 rounded-lg px-3 py-3 text-sm even:bg-surface-subtle md:grid-cols-4"
                   >
                     <strong>{row.name}</strong>
-                    <span>
-                      收入{' '}
+                    <span>{analysisCopy.income}{' '}
                       {formatCurrency(Number(row.income), data.base_currency)}
                     </span>
-                    <span>
-                      支出{' '}
+                    <span>{analysisCopy.expense}{' '}
                       {formatCurrency(Number(row.expense), data.base_currency)}
                     </span>
-                    <span>
-                      结余{' '}
+                    <span>{analysisCopy.balance}{' '}
                       {formatCurrency(Number(row.balance), data.base_currency)}
                     </span>
                   </div>
@@ -250,17 +212,16 @@ export function CashflowAnalyticsSection() {
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between gap-3">
-                <CardTitle>
-                  项目贡献 {category ? `· ${category}` : ''}
+                <CardTitle>{analysisCopy.contribution}{category ? `· ${category}` : ''}
                 </CardTitle>
                 {category ? (
                   <Button variant="ghost" onClick={() => setCategory('')}>
-                    清除分类筛选
+                    {analysisCopy.clearCategory}
                   </Button>
                 ) : null}
               </div>
             </CardHeader>
-            <CardContent className="divide-y">
+            <CardContent className="space-y-1">
               {data.items
                 .filter(
                   (row) =>
@@ -271,27 +232,26 @@ export function CashflowAnalyticsSection() {
                 .map((row) => (
                   <div
                     key={row.id}
-                    className="grid grid-cols-1 gap-2 py-3 text-sm sm:grid-cols-2 xl:grid-cols-4"
+                    className="grid grid-cols-1 gap-2 rounded-lg px-3 py-3 text-sm even:bg-surface-subtle sm:grid-cols-2 xl:grid-cols-4"
                   >
                     <span>
                       {row.name} · {row.member_name}
                     </span>
                     <span>
                       {row.category_name} /{' '}
-                      {row.direction === 'income' ? '收入' : '支出'}
+                      {row.direction === 'income' ? analysisCopy.income : analysisCopy.expense}
                     </span>
                     <span>
                       {row.currency}{' '}
                       {Number(row.amount_original).toLocaleString()} /{' '}
                       {frequencyLabel(row.frequency_unit, row.interval)}
                     </span>
-                    <span className="tabular-nums">
-                      折算后{' '}
+                    <span className="tabular-nums">{analysisCopy.converted}{' '}
                       {formatCurrency(
                         Number(row.normalized_amount),
                         data.base_currency,
                       )}{' '}
-                      / {grain === 'month' ? '月' : '周'}
+                      / {grain === 'month' ? analysisCopy.month : analysisCopy.week}
                     </span>
                   </div>
                 ))}
@@ -300,7 +260,7 @@ export function CashflowAnalyticsSection() {
           {data.one_off.length ? (
             <Card>
               <CardHeader>
-                <CardTitle>单次大项（不纳入常态均摊）</CardTitle>
+                <CardTitle>{analysisCopy.singleItems}</CardTitle>
               </CardHeader>
               <CardContent>
                 {data.one_off.map((row) => (
@@ -313,15 +273,13 @@ export function CashflowAnalyticsSection() {
             </Card>
           ) : null}
           <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer">查看本次折算依据</summary>
+            <summary className="cursor-pointer">{analysisCopy.moreRates}</summary>
             <div className="mt-3 space-y-2">
               {Object.entries(data.rates).map(([currency, rate]) => (
                 <p key={currency}>
                   {currency}: {rate.rate}{' '}
-                  {rate.estimated ? '（历史回退估算）' : '（可用汇率）'}
-                  ；日期 {rate.date ?? data.as_of}，来源{' '}
-                  {rate.provider ?? '未知'}；原币金额 ÷ 汇率 = 基准币金额。
-                </p>
+                  {rate.estimated ? analysisCopy.fallbackRate : analysisCopy.availableRate}{analysisCopy.rateDate}{rate.date ?? data.as_of}{analysisCopy.rateProvider}{' '}
+                  {rate.provider ?? analysisCopy.unknown}{analysisCopy.conversionRule}</p>
               ))}
             </div>
           </details>

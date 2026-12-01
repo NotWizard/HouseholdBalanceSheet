@@ -2,6 +2,7 @@ import * as React from 'react';
 import { ChevronDown } from 'lucide-react';
 
 import { cn } from '../../lib/cn';
+import { lineFieldStyle } from './controlStyles';
 
 export interface SelectOption {
   label: string;
@@ -16,11 +17,11 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   ({ className, options, wrapperClassName, ...props }, ref) => {
     return (
-      <div className={cn('relative', wrapperClassName)}>
+      <div className={cn('relative min-w-0', wrapperClassName)}>
         <select
           ref={ref}
           className={cn(
-            'h-10 w-full appearance-none rounded-lg border bg-card pl-3 pr-9 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            lineFieldStyle, 'appearance-none truncate pr-9',
             className
           )}
           {...props}

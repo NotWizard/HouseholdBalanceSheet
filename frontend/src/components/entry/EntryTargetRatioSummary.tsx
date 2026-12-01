@@ -1,3 +1,4 @@
+import { entryCopy } from '../../content/entryCopy';
 import { memo, type MouseEvent } from 'react';
 import { CheckCircle2, ChevronRight, Sparkles, TriangleAlert } from 'lucide-react';
 
@@ -46,38 +47,29 @@ function EntryTargetRatioSummaryBase({
 
   return (
     <section
-      className="mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/40 px-3 py-3 sm:px-4"
-      aria-label="成员目标占比配平概览"
+      className="mb-4 rounded-2xl border border-warning/30 bg-warning-tint/40 px-3 py-3 sm:px-4"
+      aria-label={entryCopy.allocationOverview}
     >
       <header className="mb-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <div className="text-xs font-semibold tracking-[0.14em] text-amber-700">
-            成员目标占比待配平
-          </div>
-          <div className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
-            部分成员资产期望占比未合计为 100%，点击卡片可定位到对应分组。
-          </div>
+          <div className="text-xs font-semibold tracking-[0.14em] text-warning">{entryCopy.allocationPending}</div>
+          <div className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{entryCopy.allocationHint}</div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {overview.balanced > 0 ? (
-            <Badge variant="success" className="font-semibold">
-              已达标 {overview.balanced}
+            <Badge variant="success" className="font-semibold">{entryCopy.balancedCount}{overview.balanced}
             </Badge>
           ) : null}
           {overview.underAllocated > 0 ? (
-            <Badge variant="warning" className="font-semibold">
-              未达标 {overview.underAllocated}
+            <Badge variant="warning" className="font-semibold">{entryCopy.underCount}{overview.underAllocated}
             </Badge>
           ) : null}
           {overview.overAllocated > 0 ? (
-            <Badge variant="danger" className="font-semibold">
-              已超出 {overview.overAllocated}
+            <Badge variant="danger" className="font-semibold">{entryCopy.overCount}{overview.overAllocated}
             </Badge>
           ) : null}
           {focusedMemberId != null ? (
-            <Button variant="ghost" size="sm" onClick={() => onFocusMember(null)}>
-              清除聚焦
-            </Button>
+            <Button variant="ghost" size="sm" onClick={() => onFocusMember(null)}>{entryCopy.clearFocus}</Button>
           ) : null}
         </div>
       </header>
@@ -118,20 +110,20 @@ function MemberAllocationCardBase({
   onFocusMember,
   onOpenNormalize,
 }: MemberAllocationCardProps) {
-  const isBalanced = summary.status.label === '已达标';
-  const isOverAllocated = summary.status.label === '已超出';
+  const isBalanced = summary.status.label === entryCopy.inRange;
+  const isOverAllocated = summary.status.label === entryCopy.over;
   const StatusIcon = isBalanced ? CheckCircle2 : TriangleAlert;
   const deviationLabel = formatAllocationDeviation(summary.delta);
-  const badgeText = isBalanced || deviationLabel === null ? '已达标' : deviationLabel;
+  const badgeText = isBalanced || deviationLabel === null ? entryCopy.inRange : deviationLabel;
 
   const progressClampedRatio = Math.max(0, Math.min(summary.totalRatio, 150));
   const progressBarRatio = Math.min(100, progressClampedRatio);
   const overflowBarRatio = Math.max(0, progressClampedRatio - 100);
   const barColor = isBalanced
-    ? 'bg-emerald-400'
+    ? 'bg-positive'
     : !isOverAllocated
-      ? 'bg-amber-400'
-      : 'bg-rose-400';
+      ? 'bg-warning'
+      : 'bg-negative';
 
   const handleFocusClick = () => {
     onFocusMember(focusedMemberId === summary.memberId ? null : summary.memberId);
@@ -157,7 +149,7 @@ function MemberAllocationCardBase({
           className="flex min-w-0 items-center gap-1 text-left"
           aria-pressed={focused}
           aria-label={
-            focused ? `已聚焦到 ${summary.memberName}，再次点击清除` : `聚焦到 ${summary.memberName}`
+            focused ? entryCopy.allocatedFocus(summary.memberName) : entryCopy.focusMember(summary.memberName)
           }
         >
           <span className="truncate text-sm font-semibold text-foreground">
@@ -180,8 +172,7 @@ function MemberAllocationCardBase({
 
       <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="truncate">
-          {summary.assetCount} 项 · {summary.withTargetCount} 已设
-        </span>
+          {summary.assetCount}{entryCopy.itemCount}{summary.withTargetCount}{entryCopy.hasTarget}</span>
         <Button
           variant={summary.needsAdjustment ? 'default' : 'outline'}
           size="sm"
@@ -190,7 +181,7 @@ function MemberAllocationCardBase({
           disabled={summary.assetCount === 0}
         >
           <Sparkles className="h-3 w-3" />
-          {summary.needsAdjustment ? '一键归一化' : '重新配比'}
+          {summary.needsAdjustment ? entryCopy.normalize : entryCopy.rebalance}
         </Button>
       </div>
 
@@ -201,7 +192,7 @@ function MemberAllocationCardBase({
         />
         {overflowBarRatio > 0 ? (
           <div
-            className="h-full bg-rose-300/90 transition-all"
+            className="h-full bg-negative/90 transition-all"
             style={{ width: `${(overflowBarRatio / 1.5).toFixed(2)}%` }}
             aria-hidden="true"
           />

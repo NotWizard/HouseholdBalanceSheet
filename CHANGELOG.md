@@ -31,6 +31,12 @@
 
 ### Changed
 
+- 移除七个页面标题、分析视图导航、侧栏更新区、移动顶栏和表单弹层中的装饰横线。用留白、紧凑的视图切换区和轻量交替行底色分组，保留数据表行界与图表参考线。
+- Replace decorative rules in page headers, view navigation, update area and form panels with spacing and grouped surfaces. Keep data-table boundaries and chart guides for reading values.
+
+- 按 FRONTEND.md 重构本地 Web 与桌面共用前端：沿用 Vite/React，统一导航、明暗主题、语义色、表单控件、原生弹层与减少动态偏好。图表统一按需 ECharts SVG 并提供可展开的数据表；补充表单错误恢复、接口校验和业务日期边界。手工资产录入的空目标占比与已有“不参与再平衡”说明一致。新增 lint 与隔离账本的生产浏览器回归，不新增运行时 UI 框架。
+- Refactor the shared local Web/desktop UI under FRONTEND.md: preserve Vite/React, unify navigation, appearance, controls, native overlays and reduced motion, and use on-demand ECharts SVG with keyboard-readable data tables. Cover form recovery, API validation and business-date boundaries. Align blank manual allocation targets with the documented opt-out. Add lint and isolated production browser checks without a new runtime UI framework.
+
 - 同步 `FRONTEND.md` v1.2.0，区分交付约束与默认选型，补全 48 个场景的更换条件、验收方法和官方参考。
 - Sync `FRONTEND.md` v1.2.0 with delivery requirements, default choices, switching criteria, acceptance checks and official references across 48 scenarios.
 

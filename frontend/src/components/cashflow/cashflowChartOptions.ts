@@ -1,3 +1,4 @@
+import { analysisCopy } from '../../content/analytics.ts';
 import type { CashflowAnalytics } from '../../services/cashflows';
 import { CASHFLOW_COLORS } from '../../lib/financialColors';
 
@@ -12,8 +13,8 @@ export function cashflowFlow(data: CashflowAnalytics) {
   }[] = [
     {
       name: 'pool',
-      labelText: '所选成员汇总',
-      label: { position: 'bottom', formatter: '所选成员汇总' },
+      labelText: analysisCopy.pool,
+      label: { position: 'bottom', formatter: analysisCopy.pool },
     },
   ];
   const links: {
@@ -33,7 +34,7 @@ export function cashflowFlow(data: CashflowAnalytics) {
   if (incomes.length > 12)
     groups.push({
       id: 'income:other',
-      label: `其他收入（${incomes.length - 12}项）`,
+      label: analysisCopy.otherIncome(incomes.length - 12),
       value: incomes
         .slice(12)
         .reduce((sum, row) => sum + Number(row.normalized_amount), 0),
@@ -54,14 +55,14 @@ export function cashflowFlow(data: CashflowAnalytics) {
   if (balance < 0) {
     nodes.push({
       name: 'deficit',
-      labelText: '预计资金缺口',
-      label: { position: 'left', formatter: '预计资金缺口' },
+      labelText: analysisCopy.shortage,
+      label: { position: 'left', formatter: analysisCopy.shortage },
     });
     links.push({
       source: 'deficit',
       target: 'pool',
       value: -balance,
-      labelText: '预计资金缺口',
+      labelText: analysisCopy.shortage,
     });
   }
   for (const [index, row] of data.breakdown
@@ -83,14 +84,14 @@ export function cashflowFlow(data: CashflowAnalytics) {
   if (balance > 0) {
     nodes.push({
       name: 'surplus',
-      labelText: '预计结余',
-      label: { position: 'right', formatter: '预计结余' },
+      labelText: analysisCopy.surplusEstimate,
+      label: { position: 'right', formatter: analysisCopy.surplusEstimate },
     });
     links.push({
       source: 'pool',
       target: 'surplus',
       value: balance,
-      labelText: '预计结余',
+      labelText: analysisCopy.surplusEstimate,
     });
   }
   const totals = new Map<string, { incoming: number; outgoing: number }>();

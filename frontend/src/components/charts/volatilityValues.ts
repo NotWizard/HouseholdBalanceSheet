@@ -1,3 +1,4 @@
+import { analysisCopy } from '../../content/analytics.ts';
 import type { VolatilityItem } from '../../services/analytics';
 
 /**
@@ -21,7 +22,7 @@ export function formatVolatilityTooltip(
   value: number | null
 ): string {
   if (value == null) {
-    return `${label}<br/>样本不足`;
+    return analysisCopy.insufficientTooltip(label);
   }
   return `${label}<br/>${value}%`;
 }

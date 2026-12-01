@@ -6,6 +6,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import * as copy from '../src/content/analytics.ts';
 import * as format from '../src/utils/format.ts';
 import * as colors from '../src/lib/financialColors.ts';
 
@@ -15,7 +16,7 @@ const module = { exports: {} as { CashflowAllocation: (props: { data: { income: 
 const source = readFileSync(resolve(process.cwd(), 'src/components/cashflow/CashflowAllocation.tsx'), 'utf8');
 new Function('require', 'module', 'exports', ts.transpileModule(source, {
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-}).outputText)((name: string) => name === '../../utils/format' ? format : name === '../../lib/financialColors' ? colors : require(name), module, module.exports);
+}).outputText)((name: string) => name === '../../content/analytics.ts' ? copy : name === '../../utils/format' ? format : name === '../../lib/financialColors' ? colors : require(name), module, module.exports);
 
 function render(income: string, expense: string, grain = 'month') {
   return renderToStaticMarkup(createElement(module.exports.CashflowAllocation, {

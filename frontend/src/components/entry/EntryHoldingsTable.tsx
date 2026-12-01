@@ -1,3 +1,4 @@
+import { entryCopy } from '../../content/entryCopy';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Pencil, Sparkles, Trash2, UserRound } from 'lucide-react';
 
@@ -123,17 +124,17 @@ export function EntryHoldingsTable({
                 className="h-4 w-4 rounded border"
                 checked={allVisibleSelected}
                 onChange={(event) => onToggleSelectAllVisible(event.target.checked)}
-                aria-label="全选当前筛选结果"
+                aria-label={entryCopy.selectAll}
               />
             </TableHead>
-            <TableHead>名称</TableHead>
-            <TableHead>类型</TableHead>
-            <TableHead>成员</TableHead>
-            <TableHead>币种</TableHead>
-            <TableHead className="text-right">原币金额</TableHead>
-            <TableHead className="text-right">折算金额</TableHead>
-            <TableHead className="text-right">目标占比</TableHead>
-            <TableHead className="text-right">操作</TableHead>
+            <TableHead>{entryCopy.name}</TableHead>
+            <TableHead>{entryCopy.kind}</TableHead>
+            <TableHead>{entryCopy.member}</TableHead>
+            <TableHead>{entryCopy.currency}</TableHead>
+            <TableHead className="text-right">{entryCopy.original}</TableHead>
+            <TableHead className="text-right">{entryCopy.baseAmount}</TableHead>
+            <TableHead className="text-right">{entryCopy.target}</TableHead>
+            <TableHead className="text-right">{entryCopy.actions}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -162,7 +163,7 @@ export function EntryHoldingsTable({
           {groups.length === 0 ? (
             <TableRow>
               <TableCell colSpan={COLUMN_COUNT} className="text-center text-muted-foreground">
-                {allHoldingsCount === 0 ? '暂无录入数据' : '当前筛选条件下暂无匹配数据'}
+                {allHoldingsCount === 0 ? entryCopy.noItems : entryCopy.noFiltered}
               </TableCell>
             </TableRow>
           ) : null}
@@ -222,7 +223,7 @@ function GroupBlockBase({
                 variant="ghost"
                 size="icon"
                 onClick={() => onToggle(summary.memberId)}
-                aria-label={collapsed ? '展开成员组' : '折叠成员组'}
+                aria-label={collapsed ? entryCopy.expandGroup : entryCopy.collapseGroup}
                 aria-expanded={!collapsed}
               >
                 <ChevronIcon className="h-4 w-4" />
@@ -230,7 +231,7 @@ function GroupBlockBase({
               <UserRound className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm font-semibold">{summary.memberName}</span>
               <span className="text-xs text-muted-foreground">
-                {rows.length} 项 · 资产 {summary.assetCount}
+                {rows.length}{entryCopy.assetGroupCount}{summary.assetCount}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -239,15 +240,14 @@ function GroupBlockBase({
                   <Badge className={cn('font-semibold', summary.status.badgeClassName)}>
                     {summary.status.label}
                   </Badge>
-                  <span className="text-xs font-medium text-foreground">
-                    资产合计 {formatTargetRatioSummary(visibleAssetTotal)}
+                  <span className="text-xs font-medium text-foreground">{entryCopy.totalAsset}{formatTargetRatioSummary(visibleAssetTotal)}
                   </span>
                   <span className={cn('text-xs', summary.status.detailClassName)}>
-                    {summary.status.label === '已达标'
-                      ? '已达 100.0%'
+                    {summary.status.label === entryCopy.inRange
+                      ? entryCopy.atHundred
                       : summary.delta > 0
-                        ? `还差 ${formatTargetRatioDelta(summary.delta)}`
-                        : `超出 ${formatTargetRatioDelta(summary.delta)}`}
+                        ? entryCopy.belowBy(formatTargetRatioDelta(summary.delta))
+                        : entryCopy.aboveBy(formatTargetRatioDelta(summary.delta))}
                   </span>
                   <Button
                     variant={summary.needsAdjustment ? 'default' : 'outline'}
@@ -256,11 +256,11 @@ function GroupBlockBase({
                     disabled={summary.assetCount === 0}
                   >
                     <Sparkles className="mr-1 h-3.5 w-3.5" />
-                    {summary.needsAdjustment ? '一键归一化' : '重新配比'}
+                    {summary.needsAdjustment ? entryCopy.normalize : entryCopy.rebalance}
                   </Button>
                 </>
               ) : (
-                <span className="text-xs text-muted-foreground">仅含负债条目，无需配比</span>
+                <span className="text-xs text-muted-foreground">{entryCopy.noAllocation}</span>
               )}
             </div>
           </div>
@@ -352,12 +352,12 @@ function EntryHoldingRowBase({
           className="h-4 w-4 rounded border"
           checked={selected}
           onChange={handleSelectionChange}
-          aria-label={`选择 ${row.name}`}
+          aria-label={entryCopy.selectItem(row.name)}
         />
       </TableCell>
       <TableCell className="max-w-64 break-words font-medium">{row.name}</TableCell>
       <TableCell>
-        <Badge variant={isAsset ? 'default' : 'secondary'}>{isAsset ? '资产' : '负债'}</Badge>
+        <Badge variant={isAsset ? 'default' : 'secondary'}>{isAsset ? entryCopy.asset : entryCopy.liability}</Badge>
       </TableCell>
       <TableCell className="max-w-40 break-words">{memberName}</TableCell>
       <TableCell>{row.currency}</TableCell>
@@ -372,17 +372,17 @@ function EntryHoldingRowBase({
       </TableCell>
       <TableCell>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="icon" onClick={handleEditClick} aria-label={`编辑 ${row.name}`}>
+          <Button variant="ghost" size="icon" onClick={handleEditClick} aria-label={entryCopy.editItem(row.name)}>
             <Pencil className="h-4 w-4" />
           </Button>
           <Button
             variant="ghost"
             size="icon"
             onClick={handleDeleteClick}
-            aria-label={`删除 ${row.name}`}
+            aria-label={entryCopy.deleteItem(row.name)}
             disabled={deletePending}
           >
-            <Trash2 className="h-4 w-4 text-rose-500" />
+            <Trash2 className="h-4 w-4 text-negative" />
           </Button>
         </div>
       </TableCell>
@@ -433,15 +433,15 @@ function buildGroups(
       summaryByMember.get(memberId) ??
       ({
         memberId,
-        memberName: memberNameMap.get(memberId) ?? `成员 ${memberId}`,
+        memberName: memberNameMap.get(memberId) ?? entryCopy.memberNumber(memberId),
         assetCount: rows.filter((row) => row.type === 'asset').length,
         withTargetCount: rows.filter((row) => row.type === 'asset' && row.target_ratio != null).length,
         totalRatio: 0,
         status: {
-          label: '已达标',
-          detail: '已达到 100.0%',
-          badgeClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-          detailClassName: 'text-emerald-700',
+          label: entryCopy.inRange,
+          detail: entryCopy.exactlyBalanced,
+          badgeClassName: 'border-positive/30 bg-positive-tint text-positive',
+          detailClassName: 'text-positive',
         },
         delta: 0,
         needsAdjustment: false,
@@ -485,10 +485,10 @@ function computeRatioCellClass({
   }
   const baseRatio = memberAssetTotal > 0 ? ratioValue / memberAssetTotal : 0;
   if (baseRatio >= 0.4) {
-    return 'text-rose-700 font-semibold bg-rose-50/70';
+    return 'text-negative font-semibold bg-negative-tint/70';
   }
   if (baseRatio >= 0.2) {
-    return 'text-rose-600 font-medium';
+    return 'text-negative font-medium';
   }
-  return 'text-rose-500/80';
+  return 'text-negative';
 }

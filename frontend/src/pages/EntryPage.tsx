@@ -1,7 +1,8 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { entryCopy } from '../content/entryCopy';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, UsersRound } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import { EntryBulkDeleteDialogs } from '../components/entry/EntryBulkDeleteDialogs';
 import {
@@ -25,7 +26,8 @@ import {
   type EntryFormState,
   validateEntryForm,
 } from '../components/entry/entryPageController';
-import { Button } from '../components/ui/button';
+import { Button, buttonVariants } from '../components/ui/button';
+import { formCopy } from '../content/forms';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { type SearchableSelectOption } from '../components/ui/searchable-select';
 import {
@@ -73,7 +75,7 @@ const COMMON_CURRENCY_OPTIONS: SearchableSelectOption[] = COMMON_CURRENCIES.map(
 
 export function EntryPage() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const saving = useRef(false);
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Holding | null>(null);
@@ -119,6 +121,7 @@ export function EntryPage() {
 
   const createHoldingMutation = useMutation({
     mutationFn: createHolding,
+    onSettled: () => { saving.current = false; },
     onSuccess: async () => {
       setOpen(false);
       setForm(INITIAL_ENTRY_FORM);
@@ -127,12 +130,13 @@ export function EntryPage() {
       await invalidateHoldingRelatedQueries(queryClient);
     },
     onError: (e) => {
-      setError(e instanceof Error ? e.message : '保存失败，请稍后重试');
+      setError(e instanceof Error ? e.message : entryCopy.saveFailed);
     },
   });
 
   const updateHoldingMutation = useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: HoldingPayload }) => updateHolding(id, payload),
+    onSettled: () => { saving.current = false; },
     onSuccess: async () => {
       setOpen(false);
       setForm(INITIAL_ENTRY_FORM);
@@ -141,7 +145,7 @@ export function EntryPage() {
       await invalidateHoldingRelatedQueries(queryClient);
     },
     onError: (e) => {
-      setError(e instanceof Error ? e.message : '保存失败，请稍后重试');
+      setError(e instanceof Error ? e.message : entryCopy.saveFailed);
     },
   });
 
@@ -153,7 +157,7 @@ export function EntryPage() {
       await invalidateHoldingRelatedQueries(queryClient);
     },
     onError: (e) => {
-      setActionError(e instanceof Error ? e.message : '删除失败，请稍后重试');
+      setActionError(e instanceof Error ? e.message : entryCopy.deleteFailed);
     },
   });
 
@@ -182,7 +186,7 @@ export function EntryPage() {
     },
     onError: (mutationError) => {
       setNormalizeError(
-        mutationError instanceof Error ? mutationError.message : '归一化失败，请稍后重试'
+        mutationError instanceof Error ? mutationError.message : entryCopy.normalizeFailed
       );
     },
   });
@@ -227,12 +231,8 @@ export function EntryPage() {
     [memberSummaries]
   );
 
-  // useDeferredValue：keyword 输入时 input 立即响应（不抢占），过滤计算延后到下一帧；
-  // 输入连续按键时合并多次过滤为一次最终计算。
-  const deferredKeyword = useDeferredValue(keyword);
-
   const filteredHoldings = useMemo(() => {
-    const normalizedKeyword = deferredKeyword.trim().toLowerCase();
+    const normalizedKeyword = keyword.trim().toLowerCase();
     return allHoldings.filter((row) => {
       if (focusedMemberId != null && row.member_id !== focusedMemberId) {
         return false;
@@ -247,10 +247,10 @@ export function EntryPage() {
         return true;
       }
       const memberName = memberNameMap.get(row.member_id) ?? '';
-      const searchText = [row.name, memberName, row.currency, row.type === 'asset' ? '资产' : '负债'].join(' ').toLowerCase();
+      const searchText = [row.name, memberName, row.currency, row.type === 'asset' ? entryCopy.asset : entryCopy.liability].join(' ').toLowerCase();
       return searchText.includes(normalizedKeyword);
     });
-  }, [allHoldings, deferredKeyword, memberFilter, typeFilter, memberNameMap, focusedMemberId]);
+  }, [allHoldings, keyword, memberFilter, typeFilter, memberNameMap, focusedMemberId]);
 
   const normalizeMember = useMemo(
     () =>
@@ -295,7 +295,7 @@ export function EntryPage() {
       (members).map((member) => {
         const count = allHoldings.filter((row) => row.member_id === member.id).length;
         return {
-          label: `${member.name}（${count}条）`,
+          label: entryCopy.memberCount(member.name, count),
           value: member.id,
         };
       }),
@@ -352,10 +352,11 @@ export function EntryPage() {
   };
 
   const submitForm = useCallback(() => {
+    if (saving.current) return;
     setError(null);
     const validation = validateEntryForm(form);
     if (validation.error || validation.category == null) {
-      setError(validation.error ?? '分类无效');
+      setError(validation.error ?? entryCopy.invalidCategory);
       return;
     }
 
@@ -364,6 +365,7 @@ export function EntryPage() {
       validation.category
     );
 
+    saving.current = true;
     if (editing) {
       updateHoldingMutation.mutate({ id: editing.id, payload });
     } else {
@@ -372,7 +374,7 @@ export function EntryPage() {
   }, [form, editing, updateHoldingMutation, createHoldingMutation]);
 
   const closeEntryDialog = useCallback(() => {
-    setOpen(false);
+    if (!saving.current) setOpen(false);
   }, []);
 
   const handleFocusMember = useCallback((memberId: number | null) => {
@@ -380,7 +382,7 @@ export function EntryPage() {
     if (memberId != null) {
       const target = document.getElementById(`entry-group-${memberId}`);
       if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target.scrollIntoView({ block: 'start' });
       }
     }
   }, []);
@@ -433,7 +435,7 @@ export function EntryPage() {
 
   const submitDeleteSelected = () => {
     if (selectedHoldings.length === 0) {
-      setBulkDeleteError('请至少勾选一条资产/负债');
+      setBulkDeleteError(entryCopy.selectRows);
       return;
     }
     setBulkDeleteError(null);
@@ -445,11 +447,11 @@ export function EntryPage() {
 
   const submitDeleteByMember = () => {
     if (!memberDeleteId) {
-      setBulkDeleteError('请选择成员');
+      setBulkDeleteError(entryCopy.chooseMember);
       return;
     }
     if (memberDeleteSummary.count === 0) {
-      setBulkDeleteError('该成员暂无可删除的资产/负债');
+      setBulkDeleteError(entryCopy.nothingToDelete);
       return;
     }
     setBulkDeleteError(null);
@@ -459,36 +461,37 @@ export function EntryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="ENTRY"
-        title="资产与负债录入"
-        description={'固定三级分类与多币种金额录入，成员由“成员管理”菜单统一维护。'}
+        title={entryCopy.title}
+        description={entryCopy.description}
         actions={
           <Button onClick={openCreateDialog} disabled={!hasMembers}>
-            <Plus className="mr-2 h-4 w-4" />
-            新增条目
-          </Button>
+            <Plus className="mr-2 h-4 w-4" />{entryCopy.add}</Button>
         }
       />
 
-      {!hasMembers ? (
-        <Card className="border-amber-200 bg-amber-50/60">
+      {membersQuery.isSuccess && !hasMembers ? (
+        <Card className="border-warning/30 bg-warning-tint/60">
           <CardContent className="flex flex-col gap-3 p-5 md:p-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-sm text-amber-900">当前还没有可用成员，新增资产负债前请先创建成员。</div>
-            <Button variant="secondary" onClick={() => navigate('/members')}>
-              <UsersRound className="mr-2 h-4 w-4" />
-              去新增成员
-            </Button>
+            <div className="text-sm text-warning">{entryCopy.noMembers}</div>
+            <Link className={buttonVariants({ variant: 'secondary' })} to="/members">
+              <UsersRound className="mr-2 h-4 w-4" />{entryCopy.addMember}</Link>
           </CardContent>
         </Card>
       ) : null}
 
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">录入列表</CardTitle>
+          <CardTitle className="text-sm">{entryCopy.list}</CardTitle>
         </CardHeader>
         <CardContent>
+          {[membersQuery, holdingsQuery, assetCategoryQuery, liabilityCategoryQuery].filter((query) => query.isError).map((query, index) => (
+            <div key={index} role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-destructive">
+              {query.error?.message}
+              <Button variant="outline" size="sm" onClick={() => void query.refetch()}>{formCopy.retry}</Button>
+            </div>
+          ))}
           {actionError ? (
-            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50/70 p-3 text-sm text-rose-700">
+            <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
               {actionError}
             </div>
           ) : null}
@@ -505,7 +508,7 @@ export function EntryPage() {
             memberFilter={memberFilter}
             typeFilter={typeFilter}
             memberOptions={[
-              { label: '全部成员', value: 'all' },
+              { label: entryCopy.allMembers, value: 'all' },
               ...(members).map((member) => ({ label: member.name, value: member.id })),
             ]}
             filteredCount={filteredHoldings.length}
@@ -519,7 +522,7 @@ export function EntryPage() {
             onOpenSelectedDeleteDialog={openSelectedDeleteDialog}
           />
 
-          <EntryHoldingsTable
+          {holdingsQuery.isPending ? <p role="status" className="py-5 text-sm text-muted-foreground">{entryCopy.loading}</p> : holdingsQuery.data && <EntryHoldingsTable
             filteredHoldings={filteredHoldings}
             allHoldingsCount={allHoldings.length}
             allVisibleSelected={allVisibleSelected}
@@ -534,7 +537,7 @@ export function EntryPage() {
             onOpenEditDialog={openEditDialog}
             onDeleteHolding={handleDeleteHolding}
             onOpenNormalize={handleOpenNormalize}
-          />
+          />}
         </CardContent>
       </Card>
 
@@ -567,7 +570,7 @@ export function EntryPage() {
 
       <EntryHoldingFormDialog
         open={open}
-        editingTitle="编辑条目"
+        editingTitle={entryCopy.edit}
         editing={editing != null}
         form={form}
         error={error}

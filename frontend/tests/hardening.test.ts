@@ -31,8 +31,8 @@ test('设置页应将 timezone 作为服务端业务时区只读展示，并避�
   const source = readFrontendFile('src/pages/SettingsPage.tsx');
 
   assert.match(source, /settingsQuery\.data\?\.timezone/);
-  assert.match(source, /服务端业务时区（只读）/);
-  assert.match(source, /用于快照与调度时间语义/);
+  assert.match(source, /settingsCopy.timezone\}/);
+  assert.match(source, /settingsCopy.timezoneHelp/);
   assert.doesNotMatch(source, /mutation\.mutate\([\s\S]*timezone:/);
 });
 
@@ -41,8 +41,8 @@ test('设置页在 settings 请求失败时应保留最近一次成功数据，�
 
   assert.match(source, /settingsQuery\.isError/);
   assert.match(source, /Intl\.DateTimeFormat\(\)\.resolvedOptions\(\)\.timeZone\s*\|\|\s*'UTC'/);
-  assert.match(source, /本机默认，未从服务端读取到/);
-  assert.match(source, /当前展示最近一次成功结果/);
+  assert.match(source, /settingsCopy.fallbackZone\(browserTimezone\)/);
+  assert.match(source, /settingsCopy.cached\(settingsErrorMessage\)/);
   assert.match(source, /if\s*\(\s*!settingsQuery\.data\s*\)/);
   assert.match(source, /disabled=\{mutation\.isPending \|\| settingsQuery\.isLoading \|\| !settingsQuery\.data\}/);
   assert.doesNotMatch(source, /if\s*\(\s*settingsQuery\.isError\s*\|\|\s*!settingsQuery\.data\s*\)/);
@@ -63,7 +63,7 @@ test('总览页关键 query 应只在无缓存数据时降级为错误态', () =
   assert.match(source, /holdingsQuery\.isError\s*&&\s*!holdingsQuery\.data/);
   assert.match(source, /settingsQuery\.isError\s*&&\s*!settingsQuery\.data/);
   assert.match(source, /rebalanceQuery\.isError\s*&&\s*!rebalanceQuery\.data/);
-  assert.match(source, /最近一次成功结果/);
+  assert.match(source, /analysisCopy\.cachedFailure/);
   assert.doesNotMatch(source, /const criticalQueriesFailed = trendQuery\.isError \|\| holdingsQuery\.isError \|\| settingsQuery\.isError/);
 });
 
@@ -71,9 +71,9 @@ test('成员页请求失败时应保留旧列表，仅在无数据时显示替�
   const source = readFrontendFile('src/pages/MembersPage.tsx');
 
   assert.match(source, /membersQuery\.isError/);
-  assert.match(source, /成员加载失败/);
+  assert.match(source, /membersUnavailable \? membersCopy.loadFailed/);
   assert.match(source, /membersQuery\.isError\s*&&\s*!membersQuery\.data/);
-  assert.match(source, /当前展示最近一次成功结果/);
+  assert.match(source, /membersCopy.cached\(membersErrorMessage\)/);
   assert.match(source, /!membersQuery\.isError\s*&&\s*\(membersQuery\.data \?\? \[\]\)\.length === 0/);
 });
 
@@ -142,21 +142,22 @@ test('再平衡结果应提供金额、参与池摘要和可修正的无效配�
   assert.match(dataBlock, /allocations:\s*RebalanceAllocation\[\]/);
   assert.match(dataBlock, /items:\s*RebalanceItem\[\]/);
 
-  assert.match(overviewSource, /参与再平衡资产/);
-  assert.match(overviewSource, /建议增持/);
-  assert.match(overviewSource, /建议减持/);
-  assert.match(overviewSource, /当前金额/);
-  assert.match(overviewSource, /目标金额/);
-  assert.match(overviewSource, /去资产负债录入修正/);
-  assert.match(overviewSource, /navigate\('\/entry'\)/);
+  assert.match(overviewSource, /analysisCopy\.participating/);
+  assert.match(overviewSource, /analysisCopy\.buyAdvice/);
+  assert.match(overviewSource, /analysisCopy\.sellAdvice/);
+  assert.match(overviewSource, /analysisCopy\.currentAmount/);
+  assert.match(overviewSource, /analysisCopy\.targetAmount/);
+  assert.match(overviewSource, /analysisCopy\.navigateEntry/);
+  assert.match(overviewSource, /<Link[^>]*to="\/entry"/);
 
   assert.match(analyticsPageSource, /baseCurrency=\{settingsQuery\.data\?\.base_currency \?\? 'CNY'\}/);
-  assert.match(riskSource, /调整建议/);
-  assert.match(riskSource, /当前金额/);
-  assert.match(riskSource, /目标金额/);
-  assert.match(riskSource, /目标占比/);
-  assert.match(riskSource, /当前占比/);
-  assert.match(entryFormSource, /填写 0% 或留空表示该资产不参与再平衡计算/);
+  assert.match(riskSource, /analysisCopy\.advice/);
+  assert.match(riskSource, /analysisCopy\.currentAmount/);
+  assert.match(riskSource, /analysisCopy\.targetAmount/);
+  assert.match(riskSource, /analysisCopy\.targetShare/);
+  assert.match(riskSource, /analysisCopy\.currentShare/);
+  assert.match(entryFormSource, /entryCopy.targetCaption/);
+  assert.match(readFrontendFile('src/content/entryCopy.ts'), /填写 0% 或留空表示该资产不参与再平衡计算/);
 });
 
 test('总览页会全量展示所有超过阈值的再平衡提醒', () => {
@@ -171,8 +172,8 @@ test('设置页会在全局设置之后、数据迁移之前展示桌面更新�
   const updateCardSource = readFrontendFile(
     'src/components/settings/DesktopUpdateSettingsCard.tsx'
   );
-  const updateCardIndex = settingsSource.indexOf('<DesktopUpdateSettingsCard />');
-  const migrationCardIndex = settingsSource.indexOf('数据迁移 / 备份');
+  const updateCardIndex = settingsSource.indexOf('<DesktopUpdateSettingsCard');
+  const migrationCardIndex = settingsSource.indexOf('{settingsCopy.migration}');
 
   assert.match(
     settingsSource,

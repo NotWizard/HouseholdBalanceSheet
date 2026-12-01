@@ -9,8 +9,8 @@ test('录入表在窄屏容器内横向滚动，表头与金额不逐字换行�
   assert.match(source, /min-w-\[880px\] \[&_th\]:whitespace-nowrap/);
   assert.match(source, /whitespace-nowrap text-right/);
   assert.match(source, /max-w-64 break-words/);
-  assert.match(source, /aria-label=\{`编辑 \$\{row.name\}`\}/);
-  assert.match(source, /aria-label=\{`删除 \$\{row.name\}`\}/);
+  assert.match(source, /aria-label=\{entryCopy.editItem\(row.name\)\}/);
+  assert.match(source, /aria-label=\{entryCopy.deleteItem\(row.name\)\}/);
   const normalize = readFileSync(resolve(process.cwd(), 'src/components/entry/EntryNormalizeDialog.tsx'), 'utf8');
   assert.match(normalize, /overflow-x-auto/);
   assert.match(normalize, /min-w-\[520px\]/);

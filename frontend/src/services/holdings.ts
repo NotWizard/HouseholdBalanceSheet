@@ -1,5 +1,5 @@
 import { deleteJSON, getJSON, postJSON, putJSON } from './apiClient';
-import type { Holding } from '../types';
+import { holdingRecord, rows } from './ledgerContract';
 
 export type HoldingPayload = {
   member_id: number;
@@ -46,15 +46,15 @@ export type HoldingBulkUpdateTargetRatioResult = {
 };
 
 export function fetchHoldings() {
-  return getJSON<Holding[]>('/holdings');
+  return getJSON<unknown>('/holdings').then((value) => rows(value, holdingRecord));
 }
 
 export function createHolding(payload: HoldingPayload) {
-  return postJSON<Holding>('/holdings', payload);
+  return postJSON<unknown>('/holdings', payload).then(holdingRecord);
 }
 
 export function updateHolding(id: number, payload: HoldingPayload) {
-  return putJSON<Holding>(`/holdings/${id}`, payload);
+  return putJSON<unknown>(`/holdings/${id}`, payload).then(holdingRecord);
 }
 
 export function deleteHolding(id: number) {

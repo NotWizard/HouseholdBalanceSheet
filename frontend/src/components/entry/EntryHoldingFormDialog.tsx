@@ -1,3 +1,4 @@
+import { entryCopy } from '../../content/entryCopy';
 import type { Dispatch, SetStateAction } from 'react';
 import { memo, useRef } from 'react';
 
@@ -17,6 +18,7 @@ import {
   normalizeAmountInput,
 } from './entryPageLogic';
 import type { EntryFormState } from './entryPageController';
+import { formCopy } from '../../content/forms';
 
 type EntryHoldingFormDialogProps = {
   open: boolean;
@@ -54,24 +56,24 @@ function EntryHoldingFormDialogBase({
   return (
     <Dialog
       open={open}
-      title={editing ? editingTitle : '新增条目'}
-      description="保存后将自动触发事件快照记录"
+      title={editing ? editingTitle : entryCopy.add}
+      description={entryCopy.snapshotHelp}
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
-            取消
-          </Button>
-          <Button onClick={onSubmit} disabled={submitting}>
-            {editing ? '保存修改' : '创建条目'}
+          <Button variant="outline" onClick={onClose} disabled={submitting}>{entryCopy.cancel}</Button>
+          <Button type="submit" form="holding-form" disabled={submitting} aria-busy={submitting}>
+            {editing ? entryCopy.saveChanges : entryCopy.createItem}
           </Button>
         </>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <form id="holding-form" onSubmit={(event) => { event.preventDefault(); if (!submitting) onSubmit(); }}>
+      <fieldset disabled={submitting} className="grid min-w-0 gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label className="mb-1 block text-sm text-muted-foreground">成员</label>
+          <label htmlFor="holding-owner" className="mb-1 block text-sm text-muted-foreground">{formCopy.selectMember}</label>
           <Select
+            id="holding-owner"
             value={form.memberId}
             onChange={(event) =>
               setForm((prev) => ({ ...prev, memberId: event.target.value }))
@@ -83,8 +85,10 @@ function EntryHoldingFormDialogBase({
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="mb-1 block text-sm text-muted-foreground">名称</label>
+          <label htmlFor="holding-name" className="mb-1 block text-sm text-muted-foreground">{formCopy.itemName}</label>
           <Input
+            id="holding-name"
+            required
             value={form.name}
             onChange={(event) =>
               setForm((prev) => ({ ...prev, name: event.target.value }))
@@ -93,13 +97,14 @@ function EntryHoldingFormDialogBase({
         </div>
         <div ref={categoryFieldRef} className="sm:col-span-2">
           <div className="mb-1 flex items-center gap-1.5">
-            <label className="block text-sm text-muted-foreground">分类</label>
+            <label htmlFor="holding-category" className="block text-sm text-muted-foreground">{formCopy.category}</label>
             <Tooltip
-              content="顶部切换资产 / 负债，沿一级→二级→三级面包屑逐步缩范围；也可在搜索框直接按名字搜（一级 / 二级 / 三级任一段命中均可）。"
-              label="分类选择说明"
+              content={entryCopy.categoryHelp}
+              label={entryCopy.categoryHelpLabel}
             />
           </div>
           <CategoryTreePicker
+            id="holding-category"
             value={form.category}
             onChange={(next: CategoryPickerValue) =>
               setForm((prev) => ({
@@ -116,7 +121,7 @@ function EntryHoldingFormDialogBase({
               // 让用户一次性看到 trigger + tab + 面包屑 + 搜索 + 列表 的完整组件。
               requestAnimationFrame(() => {
                 categoryFieldRef.current?.scrollIntoView({
-                  behavior: 'smooth',
+                  behavior: 'auto',
                   block: 'start',
                 });
               });
@@ -124,26 +129,29 @@ function EntryHoldingFormDialogBase({
           />
         </div>
         <div>
-          <label className="mb-1 block text-sm text-muted-foreground">币种</label>
+          <label htmlFor="holding-currency" className="mb-1 block text-sm text-muted-foreground">{formCopy.currency}</label>
           <SearchableSelect
+            id="holding-currency"
             value={form.currency}
             onValueChange={(value) =>
               setForm((prev) => ({ ...prev, currency: value }))
             }
             options={currencyOptions}
-            placeholder="搜索币种代码或中文名"
-            emptyMessage="没有匹配的币种"
+            placeholder={entryCopy.currencySearch}
+            emptyMessage={entryCopy.noCurrency}
           />
         </div>
         <div>
           <div className="mb-1 flex items-center gap-1.5">
-            <label className="block text-sm text-muted-foreground">金额</label>
+            <label htmlFor="holding-amount" className="block text-sm text-muted-foreground">{formCopy.amount}</label>
             <Tooltip
-              content="金额仅支持输入两位小数，例如 100.00"
-              label="金额输入说明"
+              content={entryCopy.amountHelp}
+              label={entryCopy.amountHelpLabel}
             />
           </div>
           <Input
+            id="holding-amount"
+            required
             type="text"
             inputMode="decimal"
             min="0"
@@ -161,16 +169,18 @@ function EntryHoldingFormDialogBase({
         {isAsset ? (
           <div className="sm:col-span-2">
             <div className="mb-1 flex items-center gap-1.5">
-              <label className="block text-sm text-muted-foreground">
-                期望占比(%)
+              <label htmlFor="holding-ratio" className="block text-sm text-muted-foreground">
+                {formCopy.allocation}
               </label>
               <Tooltip
-                content="仅对资产生效，表示该资产占所属成员参与再平衡资产池的目标比例；填写 0% 或留空表示不参与计算。"
-                label="期望占比说明"
+                content={entryCopy.targetHelp}
+                label={entryCopy.targetHelpLabel}
               />
             </div>
             <Input
+              id="holding-ratio"
               type="number"
+              step="any"
               min="0"
               max="100"
               value={form.targetRatio}
@@ -181,13 +191,12 @@ function EntryHoldingFormDialogBase({
                 }))
               }
             />
-            <p className="mt-1 text-xs text-muted-foreground">
-              填写 0% 或留空表示该资产不参与再平衡计算。
-            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{entryCopy.targetCaption}</p>
           </div>
         ) : null}
-      </div>
-      {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
+      </fieldset>
+      {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+      </form>
     </Dialog>
   );
 }

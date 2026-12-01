@@ -21,9 +21,6 @@ export default defineConfig(({ command }) => ({
           if (!id.includes('node_modules')) {
             return undefined;
           }
-          if (id.includes('/node_modules/echarts-for-react/')) {
-            return 'echarts-react';
-          }
           if (id.includes('/node_modules/zrender/')) {
             return 'zrender';
           }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import ts from 'typescript';
+import * as copy from '../src/content/analytics.ts';
 import * as colors from '../src/lib/financialColors.ts';
 import type {CashflowAnalytics} from '../src/services/cashflows.ts';
 
@@ -10,7 +11,7 @@ const module = {exports: {} as Record<string, Function>};
 new Function('require','exports',ts.transpileModule(
   readFileSync(resolve(process.cwd(),'src/components/cashflow/cashflowChartOptions.ts'),'utf8'),
   {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}},
-).outputText)(()=>colors,module.exports);
+).outputText)((name:string)=>name === '../../content/analytics.ts' ? copy : colors,module.exports);
 const cashflowFlow = module.exports.cashflowFlow;
 
 test('flow conserves estimated totals, explains deficit and retains aggregated sources',()=>{

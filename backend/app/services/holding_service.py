@@ -306,9 +306,7 @@ def _validate_holding_payload(session: Session, payload: dict) -> None:
         raise AppError(4001, "金额必须大于 0")
 
     target_ratio = payload.get("target_ratio")
-    if htype == "asset":
-        if target_ratio is None:
-            raise AppError(4001, "资产必须填写期望占比")
+    if htype == "asset" and target_ratio is not None:
         target_dec = Decimal(str(target_ratio))
         if target_dec < 0 or target_dec > 100:
             raise AppError(4001, "期望占比必须在 0 到 100 之间")

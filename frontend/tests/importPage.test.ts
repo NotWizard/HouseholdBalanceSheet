@@ -10,8 +10,7 @@ test('旧版 CSV 仅为资产负债 CSV 页内的显式选项，切回 CSV 默�
   assert.match(source, /\[legacyCSV, setLegacyCSV\] = useState\(false\)/);
   assert.match(source, /tab === 'csv' && domain === 'assets' && legacyCSV/);
   assert.match(source, /setTab\(value\);\s+setLegacyCSV\(false\)/);
-  assert.match(source, /使用旧版 CSV 兼容/);
-  assert.match(source, /返回新版 CSV 导入/);
+  assert.match(source, /legacyCSV \? importsCopy.currentCsv : importsCopy.legacyOption/);
 });
 
 test('导入提交成功后清空文件与预检状态，防止重复提交同一文件', () => {
@@ -35,7 +34,7 @@ test('预检结果表格为 行号/名称/动作/错误 四列（普通表与虚
   );
 
   // 两套渲染（普通 + 虚拟滚动）都要有「名称」列
-  const nameHeaders = source.match(/<TableHead>名称<\/TableHead>/g) ?? [];
+  const nameHeaders = source.match(/<TableHead>\{importsCopy.name\}<\/TableHead>/g) ?? [];
   assert.equal(nameHeaders.length, 2, '普通表与虚拟滚动表都应有名称列');
   const nameCells = source.match(/row\.name \?\? '—'/g) ?? [];
   assert.equal(nameCells.length, 2, '两套渲染都应显示名称或占位符 —');
@@ -52,11 +51,11 @@ test('提交导入后有显性成功/部分成功/失败三态横幅', () => {
 
   // commitResult 三态
   assert.match(source, /status: 'success' \| 'partial' \| 'failure'/);
-  assert.match(source, /导入成功：新增/);
-  assert.match(source, /部分导入成功：新增/);
-  assert.match(source, /导入失败：/);
+  assert.match(source, /importsCopy.legacySuccess\(commitResult.inserted, commitResult.updated\)/);
+  assert.match(source, /importsCopy.legacyPartial\(commitResult.inserted, commitResult.updated, commitResult.failed\)/);
+  assert.match(source, /importsCopy.legacyFailure\(commitResult.message/);
   // 失败行可下载错误明细
-  assert.match(source, /下载错误明细/);
+  assert.match(source, /importsCopy.downloadErrors/);
   // 选择新文件时清除旧结果
   assert.match(source, /setCommitResult\(null\)/);
 });

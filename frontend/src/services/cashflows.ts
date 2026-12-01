@@ -1,4 +1,6 @@
 import { deleteJSON, getJSON, postJSON, putJSON } from './apiClient';
+import { cashflowAnalyticsData } from './chartData';
+import { cashflowCategory, cashflowItem, rows } from './ledgerContract';
 
 export type CashflowPayload = {
   member_id: number;
@@ -54,13 +56,13 @@ export type CashflowAnalytics = {
     balance: string;
   }[];
 };
-export const fetchCashflows = () => getJSON<CashflowItem[]>('/cashflows/items');
+export const fetchCashflows = () => getJSON<unknown>('/cashflows/items').then(value => rows(value, cashflowItem));
 export const fetchCashflowCategories = () =>
-  getJSON<CashflowCategory[]>('/cashflows/categories');
+  getJSON<unknown>('/cashflows/categories').then(value => rows(value, cashflowCategory));
 export const saveCashflow = (payload: CashflowPayload, id?: number) =>
-  id
-    ? putJSON<CashflowItem>(`/cashflows/items/${id}`, payload)
-    : postJSON<CashflowItem>('/cashflows/items', payload);
+  (id
+    ? putJSON<unknown>(`/cashflows/items/${id}`, payload)
+    : postJSON<unknown>('/cashflows/items', payload)).then(cashflowItem);
 export const endCashflow = (id: number) => deleteJSON(`/cashflows/items/${id}`);
 export const saveCashflowCategory = (
   payload: Omit<CashflowCategory, 'id'>,
@@ -69,10 +71,10 @@ export const saveCashflowCategory = (
   id
     ? putJSON(`/cashflows/categories/${id}`, payload)
     : postJSON('/cashflows/categories', payload);
-export function fetchCashflowAnalytics(members: number[], grain: string) {
+export function fetchCashflowAnalytics(members: number[], grain: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ grain });
   members.forEach((id) => params.append('member_ids', String(id)));
-  return getJSON<CashflowAnalytics>(`/cashflows/analytics?${params}`);
+  return getJSON<unknown>(`/cashflows/analytics?${params}`, {signal}).then(cashflowAnalyticsData);
 }
 export function cashflowPayload(item: CashflowItem): CashflowPayload {
   const { id: _id, source: _source, updated_at: _updatedAt, ...payload } = item;

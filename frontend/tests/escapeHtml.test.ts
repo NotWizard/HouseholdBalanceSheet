@@ -37,5 +37,5 @@ test('所有向 tooltip 拼用户可控字符串的图表源码都经过 escapeH
   assert.match(source, /escapeHtml\(getDisplayName\(node\)\)/);
   assert.match(source, /escapeHtml\(node\.member_name\)/);
   assert.match(source, /escapeHtml\(node\.category_path\)/);
-  assert.match(source, /escapeHtml\(params\.name \?\? '未命名节点'\)/);
+  assert.match(source, /escapeHtml\(params\.name \?\? analysisCopy\.unnamedNode\)/);
 });

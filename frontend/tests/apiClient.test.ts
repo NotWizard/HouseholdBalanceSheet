@@ -6,8 +6,21 @@ import {
   ApiError,
   ApiTimeoutError,
   fetchWithTimeout,
+  responseData,
   safeParseJson,
 } from '../src/services/apiTransport.ts';
+
+test('HTTP/IPC envelope validates errors, absent data and explicit null distinctly', () => {
+  assert.deepEqual(responseData({code: 0, data: []}), []);
+  assert.equal(responseData({code: 0, data: null}), null);
+  for (const invalid of [null, 'html', {code: '0'}, {code: 0}]) {
+    assert.throws(() => responseData(invalid), ApiError);
+  }
+  assert.throws(() => responseData({code: 4090, message: '重试'}, 409),
+    (error: unknown) => error instanceof ApiError && error.status === 409 && error.code === 4090 && error.message === '重试');
+  assert.throws(() => responseData({code: 0, data: 'no'}, 500), ApiError);
+  assert.throws(() => responseData({code: 4001, message: {unexpected: 'private'}}, 400), /HTTP 400/);
+});
 
 test('fetchWithTimeout 在超时时抛出 ApiTimeoutError 而不是 AbortError', async () => {
   const stuckFetch: typeof fetch = (_input, init) =>

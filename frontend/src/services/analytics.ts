@@ -1,4 +1,6 @@
+import { analysisCopy } from '../content/analytics.ts';
 import { getJSON } from './apiClient';
+import { civilDay, correlationData, currencyOverviewData, rebalanceData, sankeyData, trendData, volatilityData } from './chartData';
 
 export type AnalyticsDateRange = {
   startDate: string;
@@ -15,8 +17,6 @@ export type TrendData = {
   total_asset: number[];
   total_liability: number[];
   net_asset: number[];
-  asset_series: Record<string, Array<number | null>>;
-  generated_at: string;
 };
 
 export type VolatilityItem = {
@@ -138,32 +138,35 @@ function buildDateRangeQuery(filters?: AnalyticsDateRange): string {
   return params.toString();
 }
 
-export function fetchTrend(filters: number | AnalyticsDateRange = 90) {
-  return getJSON<TrendData>(`/analytics/trend?${buildAnalyticsQuery(filters)}`);
+export function fetchTrend(filters: number | AnalyticsDateRange = 90, signal?: AbortSignal) {
+  return getJSON<unknown>(`/analytics/trend?${buildAnalyticsQuery(filters)}`, { signal }).then(trendData);
 }
 
-export function fetchAnalyticsDateBounds() {
-  return getJSON<AnalyticsDateBounds>('/analytics/date-bounds');
+export async function fetchAnalyticsDateBounds() {
+  const bounds = await getJSON<Partial<AnalyticsDateBounds> | null>('/analytics/date-bounds');
+  if (!civilDay(bounds?.start_date) || !civilDay(bounds.end_date) || bounds.start_date > bounds.end_date)
+    throw new Error(analysisCopy.dateInvalid);
+  return {start_date: bounds.start_date, end_date: bounds.end_date};
 }
 
-export function fetchVolatility(filters: number | AnalyticsDateRange = 90) {
-  return getJSON<VolatilityItem[]>(`/analytics/volatility?${buildAnalyticsQuery(filters)}`);
+export function fetchVolatility(filters: number | AnalyticsDateRange = 90, signal?: AbortSignal) {
+  return getJSON<unknown>(`/analytics/volatility?${buildAnalyticsQuery(filters)}`, { signal }).then(volatilityData);
 }
 
-export function fetchCorrelation(filters: number | AnalyticsDateRange = 90) {
-  return getJSON<CorrelationData>(`/analytics/correlation?${buildAnalyticsQuery(filters)}`);
+export function fetchCorrelation(filters: number | AnalyticsDateRange = 90, signal?: AbortSignal) {
+  return getJSON<unknown>(`/analytics/correlation?${buildAnalyticsQuery(filters)}`, { signal }).then(correlationData);
 }
 
-export function fetchSankey(filters?: AnalyticsDateRange) {
+export function fetchSankey(filters?: AnalyticsDateRange, signal?: AbortSignal) {
   const query = buildDateRangeQuery(filters);
-  return getJSON<SankeyData>(query ? `/analytics/sankey?${query}` : '/analytics/sankey');
+  return getJSON<unknown>(query ? `/analytics/sankey?${query}` : '/analytics/sankey', { signal }).then(sankeyData);
 }
 
-export function fetchRebalance(filters?: AnalyticsDateRange) {
+export function fetchRebalance(filters?: AnalyticsDateRange, signal?: AbortSignal) {
   const query = buildDateRangeQuery(filters);
-  return getJSON<RebalanceData>(query ? `/analytics/rebalance?${query}` : '/analytics/rebalance');
+  return getJSON<unknown>(query ? `/analytics/rebalance?${query}` : '/analytics/rebalance', { signal }).then(rebalanceData);
 }
 
 export function fetchCurrencyOverview() {
-  return getJSON<CurrencyOverviewData>('/analytics/currency-overview');
+  return getJSON<unknown>('/analytics/currency-overview').then(currencyOverviewData);
 }

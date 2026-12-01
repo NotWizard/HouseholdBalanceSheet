@@ -2,13 +2,12 @@ import { useMemo } from 'react';
 import * as echarts from 'echarts/core';
 import { SankeyChart as EchartsSankeyChart } from 'echarts/charts';
 import { TooltipComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
 
 import { ECharts } from './ECharts';
 import { buildSankeyChartOption, getSankeyChartHeight } from './chartOptions';
 import type { SankeyData } from '../../services/analytics';
 
-echarts.use([EchartsSankeyChart, TooltipComponent, CanvasRenderer]);
+echarts.use([EchartsSankeyChart, TooltipComponent]);
 
 type Props = {
   data: SankeyData;

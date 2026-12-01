@@ -6,6 +6,7 @@ import {
   type HbsDesktopUpdateState,
 } from '../../config/runtime';
 import { normalizeUpdateState } from './desktopUpdateNoticeState';
+import { updateCopy } from '../../content/desktopUpdates';
 
 // 共享单例订阅：DesktopUpdateNotice（常驻 AppShell）与 DesktopUpdateSettingsCard
 // 都会调用本 hook；原先每个调用方各自挂一份 IPC 监听 + 各发一次 getState，
@@ -33,16 +34,20 @@ function ensureBridgeSubscription(): void {
   }
   bridgeSubscribed = true;
 
-  void desktopBridge.updates
-    .getState()
-    .then((state) => {
-      broadcast(normalizeUpdateState(state));
-    })
-    .catch(() => undefined);
-
-  desktopBridge.updates.onUpdateStateChanged((state) => {
-    broadcast(normalizeUpdateState(state));
+  let receivedPush = false;
+  const publish = (raw: unknown) => broadcast(normalizeUpdateState(raw) ?? {
+    status: 'error', errorMessage: updateCopy.unavailable,
   });
+  try {
+    desktopBridge.updates.onUpdateStateChanged((state) => {
+      receivedPush = true;
+      publish(state);
+    });
+    // A delayed snapshot must never replace a newer push notification.
+    void desktopBridge.updates.getState().then(state => {
+      if (!receivedPush) publish(state);
+    }).catch(() => { if (!receivedPush) publish(null); });
+  } catch { publish(null); }
 }
 
 export function useDesktopUpdateState() {

@@ -1,14 +1,15 @@
-import { Suspense, lazy, type ReactNode } from 'react';
+import { analysisCopy } from '../../content/analytics.ts';
+import { type ReactNode } from 'react';
 import { Coins } from 'lucide-react';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
 import type { SankeyData, TrendData } from '../../services/analytics';
 
-const TrendChart = lazy(() => import('../charts/TrendChart').then((module) => ({ default: module.TrendChart })));
-const SankeyChart = lazy(() => import('../charts/SankeyChart').then((module) => ({ default: module.SankeyChart })));
+import { BalanceFlowView, TrendView } from '../charts/ChartViews';
 
 type OverviewAnalyticsSectionProps = {
+  baseCurrency: string;
   trendData?: TrendData;
   trendError: unknown;
   trendIsError: boolean;
@@ -20,6 +21,7 @@ type OverviewAnalyticsSectionProps = {
 };
 
 export function OverviewAnalyticsSection({
+  baseCurrency,
   trendData,
   trendError,
   trendIsError,
@@ -33,49 +35,40 @@ export function OverviewAnalyticsSection({
     <div className="space-y-4">
       <Card>
         <CardHeader className="pb-1">
-          <CardTitle className="text-sm">总资产趋势</CardTitle>
+          <CardTitle className="text-sm">{analysisCopy.sumTrend}</CardTitle>
           <CardDescription>
             {trendData?.net_asset.some((value) => value < 0)
-              ? '本区间存在负净资产，按三条折线展示实际金额；资产蓝、负债红、净资产绿。'
-              : '净资产（绿色）与负债（红色）堆积组成总资产，蓝线表示总资产合计。'}
+              ? analysisCopy.negativeTrend
+              : analysisCopy.positiveTrend}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {trendIsError ? (
-            <ErrorState text={`趋势数据加载失败：${formatError(trendError)}`} />
+            <ErrorState text={analysisCopy.trendFailure(formatError(trendError))} />
           ) : trendIsLoading ? (
-            <div role="status" aria-label="正在加载趋势数据"><Skeleton className="h-[360px] w-full" /></div>
+            <div role="status" aria-label={analysisCopy.loadingTrend}><Skeleton className="h-[360px] w-full" /></div>
           ) : (trendData?.dates.length ?? 0) > 0 ? (
-            <Suspense fallback={<Skeleton className="h-[360px] w-full" />}>
-              <TrendChart
-                dates={trendData?.dates ?? []}
-                totalAsset={trendData?.total_asset ?? []}
-                totalLiability={trendData?.total_liability ?? []}
-                netAsset={trendData?.net_asset ?? []}
-              />
-            </Suspense>
+            <TrendView data={trendData!} unit={baseCurrency} />
           ) : (
-            <EmptyState icon={<Coins className="h-5 w-5 text-primary" />} text="暂无趋势数据，录入资产负债后即可查看。" />
+            <EmptyState icon={<Coins className="h-5 w-5 text-primary" />} text={analysisCopy.emptyTrend} />
           )}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader className="pb-1">
-          <CardTitle className="text-sm">家庭资产负债桑基图</CardTitle>
-          <CardDescription>查看资产与负债在家庭结构中的分布流向。窄屏可左右滑动查看完整结构。</CardDescription>
+          <CardTitle className="text-sm">{analysisCopy.flowTitle}</CardTitle>
+          <CardDescription>{analysisCopy.amountIn}{baseCurrency}{analysisCopy.flowIntro}</CardDescription>
         </CardHeader>
         <CardContent>
           {sankeyIsError ? (
-            <ErrorState text={`结构数据加载失败：${formatError(sankeyError)}`} />
+            <ErrorState text={analysisCopy.flowFailure(formatError(sankeyError))} />
           ) : sankeyIsLoading ? (
-            <div role="status" aria-label="正在加载结构数据"><Skeleton className="h-[460px] w-full" /></div>
+            <div role="status" aria-label={analysisCopy.loadingFlow}><Skeleton className="h-[460px] w-full" /></div>
           ) : (sankeyData?.nodes.length ?? 0) > 0 ? (
-            <Suspense fallback={<Skeleton className="h-[460px] w-full" />}>
-              <SankeyChart data={sankeyData ?? { nodes: [], links: [] }} />
-            </Suspense>
+            <BalanceFlowView data={sankeyData!} unit={baseCurrency} />
           ) : (
-            <EmptyState icon={<Coins className="h-5 w-5 text-primary" />} text="暂无结构数据，录入资产负债后即可查看。" />
+            <EmptyState icon={<Coins className="h-5 w-5 text-primary" />} text={analysisCopy.emptyAssetFlow} />
           )}
         </CardContent>
       </Card>
@@ -93,9 +86,9 @@ function EmptyState({ icon, text }: { icon: ReactNode; text: string }) {
 }
 
 function ErrorState({ text }: { text: string }) {
-  return <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-6 text-center text-sm text-rose-700">{text}</div>;
+  return <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-6 text-center text-sm text-negative">{text}</div>;
 }
 
 function formatError(error: unknown) {
-  return error instanceof Error ? error.message : '请求失败';
+  return error instanceof Error ? error.message : analysisCopy.requestFailed;
 }

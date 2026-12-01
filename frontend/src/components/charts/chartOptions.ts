@@ -1,3 +1,4 @@
+import { analysisCopy } from '../../content/analytics.ts';
 import type {
   CorrelationData,
   CurrencyBreakdownItem,
@@ -18,7 +19,6 @@ import {
   SANKEY_SERIES_FRAME,
   TREND_CHART_GRID,
   VOLATILITY_CHART_GRID,
-  VOLATILITY_Y_AXIS_NAME_GAP,
 } from './chartOptionLayout';
 
 type TrendChartArgs = {
@@ -63,10 +63,10 @@ function formatAxisValue(value: number): string {
 
   const abs = Math.abs(numeric);
   if (abs >= 100000000) {
-    return `${(numeric / 100000000).toFixed(abs >= 1000000000 ? 0 : 1)}亿`;
+    return analysisCopy.hundredMillion((numeric / 100000000).toFixed(abs >= 1000000000 ? 0 : 1));
   }
   if (abs >= 10000) {
-    return `${(numeric / 10000).toFixed(abs >= 100000 ? 0 : 1)}万`;
+    return analysisCopy.tenThousand((numeric / 10000).toFixed(abs >= 100000 ? 0 : 1));
   }
 
   return numeric.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
@@ -121,7 +121,7 @@ function looksLikeInternalKey(node: SankeyNode, value: string): boolean {
 
 function getDisplayName(node?: SankeyNode): string {
   if (!node) {
-    return '未命名';
+    return analysisCopy.unnamed;
   }
 
   const rawName = String(node.name ?? '').trim();
@@ -134,12 +134,12 @@ function getDisplayName(node?: SankeyNode): string {
     if (memberName) {
       return memberName;
     }
-    return node.member_id ? `成员 ${node.member_id}` : '未命名成员';
+    return node.member_id ? analysisCopy.memberNumber(node.member_id) : analysisCopy.unnamedMember;
   }
 
   const parts = String(node.category_path ?? '').split(' / ').filter(Boolean);
   const categoryName = parts.length > 0 ? parts[parts.length - 1]?.trim() : '';
-  return categoryName || rawName || '未命名';
+  return categoryName || rawName || analysisCopy.unnamed;
 }
 
 function pickVisibleHoldingIds(nodes: SankeyNode[]): Set<string> {
@@ -215,32 +215,32 @@ export function buildTrendChartOption({
   return {
     tooltip: { trigger: 'axis', confine: true, order: 'seriesDesc' },
     legend: {
-      data: ['总资产', '总负债', '净资产'],
-      icon: stacked ? 'roundRect' : undefined,
+      data: [analysisCopy.asset, analysisCopy.debt, analysisCopy.net],
+      icon: 'roundRect', itemWidth: 14, itemHeight: 4, itemGap: 16,
       selectedMode: !stacked,
       top: 6,
-      textStyle: { color: '#596087' },
+      textStyle: { color: 'hsl(var(--muted-foreground))' },
     },
     grid: TREND_CHART_GRID,
     xAxis: {
       type: 'category',
       data: dates,
       boundaryGap: false,
-      axisLine: { lineStyle: { color: '#d6d9ef' } },
-      axisLabel: { color: '#8b90b7', hideOverlap: true, margin: 12 },
+      axisLine: { lineStyle: { color: 'hsl(var(--border))' } },
+      axisLabel: { color: 'hsl(var(--muted-foreground))', hideOverlap: true, margin: 12 },
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: '#eceefd' } },
+      splitLine: { lineStyle: { color: 'hsl(var(--border))', type: 'dashed' } },
       axisLabel: {
-        color: '#8b90b7',
+        color: 'hsl(var(--muted-foreground))',
         formatter: (value: number) => formatAxisValue(value),
         margin: 12,
       },
     },
     series: [
       {
-        name: '净资产',
+        name: analysisCopy.net,
         type: 'line',
         smooth: false,
         symbol: 'circle',
@@ -252,7 +252,7 @@ export function buildTrendChartOption({
         data: netAsset,
       },
       {
-        name: '总负债',
+        name: analysisCopy.debt,
         type: 'line',
         smooth: false,
         symbol: 'circle',
@@ -264,7 +264,7 @@ export function buildTrendChartOption({
         data: totalLiability,
       },
       {
-        name: '总资产',
+        name: analysisCopy.asset,
         type: 'line',
         smooth: false,
         symbol: 'circle',
@@ -290,11 +290,7 @@ import {
 export function buildVolatilityChartOption(data: VolatilityItem[]) {
   const labels = data.map((item) => item.asset);
   const values = buildVolatilityValues(data);
-  const count = data.length;
-  // 数据项越多，标签越拥挤——动态收紧字体并加大旋转角度。
-  const labelFontSize = count >= 20 ? 9 : count >= 14 ? 10 : 11;
-  const labelRotate = count >= 20 ? 38 : count >= 14 ? 30 : 22;
-  const labelWidth = count >= 20 ? 70 : count >= 14 ? 80 : 92;
+  // Horizontal rows leave long holding names readable without rotating them.
 
   return {
     tooltip: {
@@ -314,37 +310,16 @@ export function buildVolatilityChartOption(data: VolatilityItem[]) {
       },
     },
     grid: VOLATILITY_CHART_GRID,
-    xAxis: {
-      type: 'category',
-      data: labels,
-      axisLabel: {
-        rotate: labelRotate,
-        color: '#8b90b7',
-        interval: 0,
-        width: labelWidth,
-        overflow: 'truncate',
-        hideOverlap: true,
-        lineHeight: 13,
-        fontSize: labelFontSize,
-      },
-    },
-    yAxis: {
-      type: 'value',
-      name: '年化波动率(%)',
-      nameLocation: 'middle',
-      nameGap: VOLATILITY_Y_AXIS_NAME_GAP,
-      nameTextStyle: { color: '#8b90b7' },
-      axisLabel: {
-        color: '#8b90b7',
-        formatter: (value: number) => formatAxisValue(value),
-        margin: 12,
-      },
-      splitLine: { lineStyle: { color: '#eceefd' } },
-    },
+    xAxis: { type: 'value', axisLabel: { formatter: '{value}%', color: 'hsl(var(--muted-foreground))' },
+      splitLine: { lineStyle: { color: 'hsl(var(--border))', type: 'dashed' } } },
+    yAxis: { type: 'category', inverse: true, data: labels,
+      axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { interval: 0, width: 96, overflow: 'truncate', color: 'hsl(var(--foreground))' } },
     series: [
       {
         type: 'bar',
-        data: values,
+        data: values, barMaxWidth: 14,
+        label: { show: true, position: 'right', color: 'hsl(var(--foreground))', formatter: '{c}%' },
         itemStyle: {
           color: FINANCIAL_COLORS.asset,
           borderRadius: [6, 6, 0, 0],
@@ -380,7 +355,7 @@ export function buildCorrelationHeatmapOption(data: CorrelationData) {
         const yName = escapeHtml(data.assets[y]);
         const xName = escapeHtml(data.assets[x]);
         if (v === MISSING_CORRELATION) {
-          return `${yName} vs ${xName}<br/>样本不足`;
+          return `${yName} vs ${xName}<br/>${analysisCopy.noSample}`;
         }
         return `${yName} vs ${xName}<br/>${v.toFixed(4)}`;
       },
@@ -397,7 +372,7 @@ export function buildCorrelationHeatmapOption(data: CorrelationData) {
       data: data.assets,
       splitArea: { show: true },
       axisLabel: {
-        color: '#8b90b7',
+        color: 'hsl(var(--muted-foreground))',
         interval: 0,
         rotate: xRotate,
         width: 104,
@@ -416,7 +391,8 @@ export function buildCorrelationHeatmapOption(data: CorrelationData) {
     visualMap: {
       min: -1,
       max: 1,
-      calculable: true,
+      calculable: false,
+      textStyle: { color: 'hsl(var(--foreground))' },
       orient: 'horizontal',
       left: 'center',
       bottom: 12,
@@ -451,10 +427,7 @@ export function getCorrelationHeatmapHeight(assetCount: number): number {
 }
 
 export function getVolatilityChartHeight(itemCount: number): number {
-  // 标签鸡毛蒜皮地堆在 X 轴时也能露出 y 轴和柱体——通过抬高图表高度给标签留白。
-  if (itemCount >= 20) return 420;
-  if (itemCount >= 14) return 380;
-  return 320;
+  return Math.max(220, itemCount * 32 + 48);
 }
 
 export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCurrency = 'CNY') {
@@ -464,7 +437,7 @@ export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCu
     show: true,
     position: 'top',
     distance: 6,
-    color: '#4b5070',
+    color: 'hsl(var(--foreground))',
     fontSize: 11,
     formatter: (params: { value: number }) => compactAmount.format(params.value),
   };
@@ -486,22 +459,22 @@ export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCu
         return lines.join('<br/>');
       },
     },
-    legend: { data: ['资产', '负债', '净资产'], top: 6, left: 8, textStyle: { color: '#596087' } },
+    legend: { data: [analysisCopy.assetType, analysisCopy.debtType, analysisCopy.net], itemWidth: 12, itemHeight: 7, itemGap: 16, top: 6, left: 8, textStyle: { color: 'hsl(var(--muted-foreground))' } },
     grid: CURRENCY_EXPOSURE_CHART_GRID,
     xAxis: {
       type: 'category',
       data: labels,
-      axisLabel: { color: '#8b90b7', margin: 12 },
-      axisLine: { lineStyle: { color: '#d6d9ef' } },
+      axisLabel: { color: 'hsl(var(--muted-foreground))', margin: 12 },
+      axisLine: { lineStyle: { color: 'hsl(var(--border))' } },
     },
     yAxis: {
       type: 'value',
       axisLabel: {
-        color: '#8b90b7',
+        color: 'hsl(var(--muted-foreground))',
         formatter: (value: number) => formatAxisValue(value),
         margin: 12,
       },
-      splitLine: { lineStyle: { color: '#eceefd' } },
+      splitLine: { lineStyle: { color: 'hsl(var(--border))', type: 'dashed' } },
     },
     graphic: data.length
       ? undefined
@@ -509,26 +482,26 @@ export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCu
           type: 'text',
           left: 'center',
           top: 'middle',
-          style: { text: '暂无可展示的币种汇总', fill: '#8b90b7', fontSize: 14 },
+          style: { text: analysisCopy.emptyCurrencies, fill: 'hsl(var(--muted-foreground))', fontSize: 14 },
         },
     series: [
       {
-        name: '资产',
-        type: 'bar',
+        name: analysisCopy.assetType,
+        type: 'bar', barMaxWidth: 56,
         label: valueLabel,
         data: data.map((item) => item.total_asset_base),
         itemStyle: { color: FINANCIAL_COLORS.asset, borderRadius: [6, 6, 0, 0] },
       },
       {
-        name: '负债',
-        type: 'bar',
+        name: analysisCopy.debtType,
+        type: 'bar', barMaxWidth: 56,
         label: valueLabel,
         data: data.map((item) => item.total_liability_base),
         itemStyle: { color: FINANCIAL_COLORS.liability, borderRadius: [6, 6, 0, 0] },
       },
       {
-        name: '净资产',
-        type: 'bar',
+        name: analysisCopy.net,
+        type: 'bar', barMaxWidth: 56,
         label: valueLabel,
         data: data.map((item) => ({
           value: item.net_asset_base,
@@ -550,7 +523,7 @@ export function buildCurrencyBreakdownChartOption(
       query: { maxWidth: 420 },
       option: {
         series: [{
-          radius: ['30%', '48%'],
+          radius: ['44%', '65%'],
           label: { width: 60, alignTo: 'edge', edgeDistance: 4 },
           labelLine: { length: 10, length2: 6 },
         }],
@@ -563,12 +536,14 @@ export function buildCurrencyBreakdownChartOption(
       formatter: (params: { name: string; value: number; data: CurrencyBreakdownItem }) => {
         return [
           escapeHtml(params.name),
-          `金额：${formatCurrency(params.value, currency)}`,
-          `占比：${formatPercent(params.data.share_pct)}`,
+          `${analysisCopy.amount}：${formatCurrency(params.value, currency)}`,
+          `${analysisCopy.share}：${formatPercent(params.data.share_pct)}`,
         ].join('<br/>');
       },
     },
     legend: {
+      show: items.length > 1,
+      pageTextStyle: { color: 'hsl(var(--foreground))' },
       bottom: 0,
       type: 'scroll',
       tooltip: {
@@ -577,21 +552,24 @@ export function buildCurrencyBreakdownChartOption(
         extraCssText: 'max-width:min(240px, calc(100vw - 96px));white-space:normal;overflow-wrap:anywhere;',
         formatter: ({ name }: { name: string }) => escapeHtml(name),
       },
-      textStyle: { color: '#596087', width: 160, overflow: 'truncate' },
+      textStyle: { color: 'hsl(var(--muted-foreground))', width: 160, overflow: 'truncate' },
     },
     graphic: items.length
-      ? undefined
+      ? { type: 'text', left: 'center', top: '37%', silent: true,
+          style: { text: new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(items.reduce((sum, item) => sum + item.amount_original, 0)) + '\n' + currency, lineHeight: 16, textAlign: 'center', fill: 'hsl(var(--muted-foreground))', font: '600 13px system-ui' } }
       : {
           type: 'text',
           left: 'center',
           top: 'middle',
-          style: { text: emptyText, fill: '#8b90b7', fontSize: 14 },
+          style: { text: emptyText, fill: 'hsl(var(--muted-foreground))', fontSize: 14 },
         },
     series: [
       {
         type: 'pie',
         radius: ['46%', '72%'],
         center: ['50%', '40%'],
+        itemStyle: { borderWidth: 2, borderColor: 'hsl(var(--card))', borderRadius: 3 },
+        startAngle: items.length === 1 ? 180 : 90,
         avoidLabelOverlap: true,
         minShowLabelAngle: 2,
         label: {
@@ -649,7 +627,7 @@ export function buildSankeyChartOption(data: SankeyData) {
         show: showLabel,
         position: getLabelPosition(node),
         align: getLabelAlign(node),
-        color: isMember ? '#0f172a' : node.holding_type === 'liability' ? '#881337' : '#0f4c81',
+        color: isMember ? '#0f172a' : 'hsl(var(--foreground))',
         backgroundColor: isMember ? 'rgba(248,250,252,0.96)' : 'transparent',
         borderColor: isMember ? '#334155' : 'transparent',
         borderWidth: isMember ? 1 : 0,
@@ -685,34 +663,34 @@ export function buildSankeyChartOption(data: SankeyData) {
           const targetNode = nodeMap.get(params.data?.target ?? '');
           const lines = [
             `${escapeHtml(getDisplayName(sourceNode))} → ${escapeHtml(getDisplayName(targetNode))}`,
-            `金额：${formatSankeyValue(params.data?.value)}`,
+            `${analysisCopy.amount}：${formatSankeyValue(params.data?.value)}`,
           ];
           if (targetNode?.holding_type && targetNode.share_pct != null) {
-            lines.push(`占比：${formatSankeyPercent(targetNode.share_pct)}`);
+            lines.push(`${analysisCopy.share}：${formatSankeyPercent(targetNode.share_pct)}`);
           }
           return lines.join('<br/>');
         }
 
         const node = getNodeByParams(params);
         if (!node) {
-          return `${escapeHtml(params.name ?? '未命名节点')}<br/>金额：${formatSankeyValue(params.value)}`;
+          return `${escapeHtml(params.name ?? analysisCopy.unnamedNode)}<br/>${analysisCopy.amount}：${formatSankeyValue(params.value)}`;
         }
 
         const lines = [
           escapeHtml(getDisplayName(node)),
-          `金额：${formatSankeyValue(node.amount)}`,
+          `${analysisCopy.amount}：${formatSankeyValue(node.amount)}`,
         ];
         if (node.member_name && !memberNodeIds.has(node.id)) {
-          lines.push(`成员：${escapeHtml(node.member_name)}`);
+          lines.push(`${analysisCopy.member}：${escapeHtml(node.member_name)}`);
         }
         if (node.holding_type) {
-          lines.push(`类型：${node.holding_type === 'asset' ? '资产' : '负债'}`);
+          lines.push(`${analysisCopy.type}：${node.holding_type === 'asset' ? analysisCopy.assetType : analysisCopy.debtType}`);
         }
         if (node.category_path) {
-          lines.push(`分类：${escapeHtml(node.category_path)}`);
+          lines.push(`${analysisCopy.category}：${escapeHtml(node.category_path)}`);
         }
         if (node.holding_type && node.share_pct != null) {
-          lines.push(`占比：${formatSankeyPercent(node.share_pct)}`);
+          lines.push(`${analysisCopy.share}：${formatSankeyPercent(node.share_pct)}`);
         }
         return lines.join('<br/>');
       },

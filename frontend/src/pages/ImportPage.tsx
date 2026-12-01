@@ -1,3 +1,4 @@
+import { importsCopy } from '../content/importsCopy';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -18,6 +19,8 @@ import { cn } from '../lib/cn';
 import { formatError } from '../utils/formatError';
 import { formatUtcDateTime } from '../utils/format';
 import { ImportCenter } from '../components/import/ImportCenter';
+import { fetchSettings } from '../services/settings';
+import { formCopy } from '../content/forms';
 
 type CommitResult = {
   status: 'success' | 'partial' | 'failure';
@@ -41,6 +44,8 @@ function LegacyCSVImportPanel() {
   const [downloadingImportId, setDownloadingImportId] = useState<number | null>(null);
   const [commitResult, setCommitResult] = useState<CommitResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const currentFile = useRef<File | null>(null);
+  const settings = useQuery({ queryKey: queryKeys.settings.all(), queryFn: fetchSettings });
 
   const logsQuery = useQuery({
     queryKey: queryKeys.importLogs.all(),
@@ -50,11 +55,14 @@ function LegacyCSVImportPanel() {
 
   const previewMutation = useMutation({
     mutationFn: (target: File) => previewImport(target),
-    onSuccess: (data) => {
+    onSuccess: (data, target) => {
+      if (currentFile.current !== target) return;
       setPreview(data);
       setError(null);
     },
-    onError: (e) => setError(formatError(e)),
+    onError: (e, target) => {
+      if (currentFile.current === target) setError(formatError(e));
+    },
   });
 
   const commitMutation = useMutation({
@@ -73,6 +81,7 @@ function LegacyCSVImportPanel() {
       });
       // 成功后清空文件与预检结果：否则提交按钮立即恢复可点，
       // 误点会把同一文件重复导入（重复日志、潜在的重复插数）。
+      currentFile.current = null;
       setFile(null);
       setPreview(null);
       if (fileInputRef.current) {
@@ -100,7 +109,7 @@ function LegacyCSVImportPanel() {
       setDownloadingImportId(importId);
       await downloadImportErrors(importId);
     } catch (e) {
-      setDownloadError(e instanceof Error ? e.message : '下载失败');
+      setDownloadError(e instanceof Error ? e.message : importsCopy.downloadFailed);
     } finally {
       setDownloadingImportId(null);
     }
@@ -109,28 +118,29 @@ function LegacyCSVImportPanel() {
   return (
     <div className="space-y-6">
       <div className="space-y-1.5">
-        <h2 className="text-lg font-semibold">旧版 CSV 兼容</h2>
-        <p className="text-sm text-muted-foreground">
-          仅用于旧格式资产负债文件。逐行处理，部分失败不影响其他有效行导入；需要逐项确认变更时，请返回新版 CSV 导入。
-        </p>
+        <h2 className="text-lg font-semibold">{importsCopy.legacyTitle}</h2>
+        <p className="text-sm text-muted-foreground">{importsCopy.legacyHelp}</p>
       </div>
 
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">上传与预检</CardTitle>
+          <CardTitle className="text-sm">{importsCopy.uploadPreview}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="rounded-xl border border-dashed bg-secondary/45 p-5">
-            <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-              <UploadCloud className="h-4 w-4" />
-              选择 CSV 文件（UTF-8 编码）
-            </div>
+            <label htmlFor="legacy-csv" className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+              <UploadCloud className="h-4 w-4" />{importsCopy.chooseLegacyFile}</label>
             <Input
+              id="legacy-csv"
+              disabled={commitMutation.isPending}
               ref={fileInputRef}
               type="file"
               accept=".csv"
               onChange={(event) => {
                 const next = event.target.files?.[0] ?? null;
+                currentFile.current = next;
+                setError(null);
+                previewMutation.reset();
                 setFile(next);
                 setPreview(null);
                 // 选了新文件，上一次的导入结果即过期，避免陈旧横幅误导
@@ -143,22 +153,18 @@ function LegacyCSVImportPanel() {
             <Button
               variant="secondary"
               onClick={() => file && previewMutation.mutate(file)}
-              disabled={!file || previewMutation.isPending}
+              disabled={!file || previewMutation.isPending || commitMutation.isPending}
             >
-              <FileUp className="mr-2 h-4 w-4" />
-              预检
-            </Button>
+              <FileUp className="mr-2 h-4 w-4" />{importsCopy.preview}</Button>
             <Button
               onClick={() => file && commitMutation.mutate(file)}
-              disabled={!file || !preview || commitMutation.isPending}
-            >
-              提交导入
-            </Button>
+              disabled={!file || !preview || previewMutation.isPending || commitMutation.isPending}
+            >{importsCopy.submitLegacy}</Button>
           </div>
 
-          {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           {!preview && file ? (
-            <p className="text-sm text-muted-foreground">请先点击“预检”，确认导入影响后再提交。</p>
+            <p className="text-sm text-muted-foreground">{importsCopy.previewFirst}</p>
           ) : null}
 
           {commitResult ? (
@@ -167,11 +173,11 @@ function LegacyCSVImportPanel() {
               className={cn(
                 'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm',
                 commitResult.status === 'success' &&
-                  'border-emerald-200 bg-emerald-50 text-emerald-800',
+                  'border-positive/30 bg-positive-tint text-positive',
                 commitResult.status === 'partial' &&
-                  'border-amber-200 bg-amber-50 text-amber-800',
+                  'border-warning/30 bg-warning-tint text-warning',
                 commitResult.status === 'failure' &&
-                  'border-rose-200 bg-rose-50 text-rose-800'
+                  'border-negative/30 bg-negative-tint text-negative'
               )}
             >
               <div className="flex items-start gap-2">
@@ -187,13 +193,13 @@ function LegacyCSVImportPanel() {
                 <div className="space-y-1">
                   <p className="font-medium">
                     {commitResult.status === 'success'
-                      ? `导入成功：新增 ${commitResult.inserted} 条，更新 ${commitResult.updated} 条`
+                      ? importsCopy.legacySuccess(commitResult.inserted, commitResult.updated)
                       : null}
                     {commitResult.status === 'partial'
-                      ? `部分导入成功：新增 ${commitResult.inserted} 条，更新 ${commitResult.updated} 条，失败 ${commitResult.failed} 条`
+                      ? importsCopy.legacyPartial(commitResult.inserted, commitResult.updated, commitResult.failed)
                       : null}
                     {commitResult.status === 'failure'
-                      ? `导入失败：${commitResult.message ?? '未知错误'}`
+                      ? importsCopy.legacyFailure(commitResult.message ?? '未知错误')
                       : null}
                   </p>
                   {commitResult.status === 'partial' &&
@@ -206,15 +212,15 @@ function LegacyCSVImportPanel() {
                       disabled={downloadingImportId === commitResult.importId}
                     >
                       {downloadingImportId === commitResult.importId
-                        ? '下载中...'
-                        : '下载错误明细'}
+                        ? importsCopy.downloading
+                        : importsCopy.downloadErrors}
                     </Button>
                   ) : null}
                 </div>
               </div>
               <button
                 type="button"
-                aria-label="关闭导入结果提示"
+                aria-label={importsCopy.dismissResult}
                 className="shrink-0 opacity-60 transition-opacity hover:opacity-100"
                 onClick={() => setCommitResult(null)}
               >
@@ -228,14 +234,14 @@ function LegacyCSVImportPanel() {
       {preview ? (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm">预检结果</CardTitle>
+            <CardTitle className="text-sm">{importsCopy.previewResult}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex flex-wrap gap-2 text-xs">
-              <Badge variant="secondary">总行数 {preview.total_rows}</Badge>
-              <Badge variant="success">新增 {preview.inserted_rows}</Badge>
-              <Badge variant="default">更新 {preview.updated_rows}</Badge>
-              <Badge variant={preview.failed_rows > 0 ? 'danger' : 'success'}>失败 {preview.failed_rows}</Badge>
+              <Badge variant="secondary">{importsCopy.totalRows}{preview.total_rows}</Badge>
+              <Badge variant="success">{importsCopy.insert}{preview.inserted_rows}</Badge>
+              <Badge variant="default">{importsCopy.update}{preview.updated_rows}</Badge>
+              <Badge variant={preview.failed_rows > 0 ? 'danger' : 'success'}>{importsCopy.failures}{preview.failed_rows}</Badge>
             </div>
 
             <PreviewRowsTable rows={preview.rows} />
@@ -245,26 +251,26 @@ function LegacyCSVImportPanel() {
 
       <Card>
         <CardHeader className="pb-1">
-          <CardTitle className="text-sm">导入日志</CardTitle>
+          <CardTitle className="text-sm">{importsCopy.history}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>时间</TableHead>
-                  <TableHead>文件名</TableHead>
-                  <TableHead>总行</TableHead>
-                  <TableHead>新增</TableHead>
-                  <TableHead>更新</TableHead>
-                  <TableHead>失败</TableHead>
-                  <TableHead className="text-right">错误明细</TableHead>
+                  <TableHead>{importsCopy.time}</TableHead>
+                  <TableHead>{importsCopy.filename}</TableHead>
+                  <TableHead>{importsCopy.total}</TableHead>
+                  <TableHead>{importsCopy.insert}</TableHead>
+                  <TableHead>{importsCopy.update}</TableHead>
+                  <TableHead>{importsCopy.failures}</TableHead>
+                  <TableHead className="text-right">{importsCopy.errorFile}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {(logsQuery.data ?? []).map((row) => (
                   <TableRow key={row.id}>
-                    <TableCell>{formatUtcDateTime(row.created_at)}</TableCell>
+                    <TableCell>{formatUtcDateTime(row.created_at, settings.data?.timezone)}</TableCell>
                     <TableCell>{row.file_name}</TableCell>
                     <TableCell>{row.total_rows}</TableCell>
                     <TableCell>{row.inserted_rows}</TableCell>
@@ -278,7 +284,7 @@ function LegacyCSVImportPanel() {
                           onClick={() => handleDownloadErrors(row.id)}
                           disabled={downloadingImportId === row.id}
                         >
-                          {downloadingImportId === row.id ? '下载中...' : '下载'}
+                          {downloadingImportId === row.id ? importsCopy.downloading : importsCopy.download}
                         </Button>
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
@@ -289,14 +295,14 @@ function LegacyCSVImportPanel() {
                 {(logsQuery.data ?? []).length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center text-muted-foreground">
-                      暂无导入记录
+                      {logsQuery.isPending ? formCopy.loadingHistory : logsQuery.isError ? formatError(logsQuery.error) : importsCopy.emptyHistory}
                     </TableCell>
                   </TableRow>
                 ) : null}
               </TableBody>
             </Table>
           </div>
-          {downloadError ? <p className="mt-3 text-sm text-rose-600">{downloadError}</p> : null}
+          {downloadError ? <p className="mt-3 text-sm text-negative">{downloadError}</p> : null}
         </CardContent>
       </Card>
     </div>
@@ -321,10 +327,10 @@ function PreviewRowsTable({ rows }: { rows: ImportPreview['rows'] }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>行号</TableHead>
-              <TableHead>名称</TableHead>
-              <TableHead>动作</TableHead>
-              <TableHead>错误</TableHead>
+              <TableHead>{importsCopy.rowNumber}</TableHead>
+              <TableHead>{importsCopy.name}</TableHead>
+              <TableHead>{importsCopy.action}</TableHead>
+              <TableHead>{importsCopy.error}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -352,10 +358,10 @@ function PreviewRowsTable({ rows }: { rows: ImportPreview['rows'] }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>行号</TableHead>
-            <TableHead>名称</TableHead>
-            <TableHead>动作</TableHead>
-            <TableHead>错误</TableHead>
+            <TableHead>{importsCopy.rowNumber}</TableHead>
+            <TableHead>{importsCopy.name}</TableHead>
+            <TableHead>{importsCopy.action}</TableHead>
+            <TableHead>{importsCopy.error}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

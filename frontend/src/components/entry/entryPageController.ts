@@ -1,3 +1,4 @@
+import { entryCopy } from '../../content/entryCopy.ts';
 import type { HoldingPayload } from '../../services/holdings';
 import type { Holding } from '../../types';
 import type { CategoryPickerValue } from './categoryTreePickerLogic';
@@ -80,22 +81,22 @@ export function resolveDefaultMemberDeleteId(options: {
 
 export function validateEntryForm(form: EntryFormState): EntryFormValidationResult {
   if (!form.memberId) {
-    return { error: '请选择成员', category: null };
+    return { error: entryCopy.chooseMember, category: null };
   }
   if (!form.name.trim()) {
-    return { error: '请输入名称', category: null };
+    return { error: entryCopy.missingName, category: null };
   }
   if (!form.category) {
-    return { error: '请选择资产或负债的三级分类', category: null };
+    return { error: entryCopy.chooseCategory, category: null };
   }
   if (!form.currency.trim()) {
-    return { error: '请选择币种', category: null };
+    return { error: entryCopy.missingCurrency, category: null };
   }
   if (!form.amountOriginal) {
-    return { error: '请输入金额', category: null };
+    return { error: entryCopy.missingAmount, category: null };
   }
   if (!hasValidTwoDecimalAmount(form.amountOriginal)) {
-    return { error: '金额必须大于 0，且最多支持两位小数', category: null };
+    return { error: entryCopy.invalidAmount, category: null };
   }
   // 资产期望占比：留空合法（不参与再平衡，与表单提示文案一致）；
   // 非空才校验为 0–100 的有效数字（顺带拦住 'abc' 这类 NaN 穿透）。
@@ -103,7 +104,7 @@ export function validateEntryForm(form: EntryFormState): EntryFormValidationResu
   if (form.category.type === 'asset' && rawTargetRatio !== '') {
     const ratio = Number(rawTargetRatio);
     if (!Number.isFinite(ratio) || ratio < 0 || ratio > 100) {
-      return { error: '资产期望占比必须在 0 到 100 之间', category: null };
+      return { error: entryCopy.invalidRatio, category: null };
     }
   }
 

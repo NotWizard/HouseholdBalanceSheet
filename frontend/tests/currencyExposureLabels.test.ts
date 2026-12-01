@@ -6,13 +6,14 @@ import ts from 'typescript';
 import * as format from '../src/utils/format.ts';
 import * as escape from '../src/utils/escapeHtml.ts';
 import * as layout from '../src/components/charts/chartOptionLayout.ts';
+import * as copy from '../src/content/analytics.ts';
 import * as colors from '../src/lib/financialColors.ts';
 
 const module = { exports: {} as Record<string, Function> };
 new Function('require', 'exports', ts.transpileModule(
   readFileSync(resolve(process.cwd(), 'src/components/charts/chartOptions.ts'), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } },
-).outputText)((name: string) => ({ '../../utils/format': format, '../../utils/escapeHtml': escape, './chartOptionLayout': layout, '../../lib/financialColors': colors })[name], module.exports);
+).outputText)((name: string) => ({ '../../content/analytics.ts': copy, '../../utils/format': format, '../../utils/escapeHtml': escape, './chartOptionLayout': layout, '../../lib/financialColors': colors })[name], module.exports);
 
 test('币种对比的三组柱顶金额常显，零值保留、负净资产标在柱底，提示保留完整金额', () => {
   const option = module.exports.buildCurrencyExposureChartOption([

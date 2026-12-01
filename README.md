@@ -178,7 +178,7 @@ Windows 启动包由单独的手动构建工作流生成，尚未包含在现有
 - `React Router`
 - `@tanstack/react-query`
 - `Tailwind CSS`
-- `ECharts + echarts-for-react`
+- `ECharts core + SVG`，按需加载，图表数据也可用键盘在表格中读取
 - `zustand`
 
 **后端**
@@ -191,6 +191,8 @@ Windows 启动包由单独的手动构建工作流生成，尚未包含在现有
 - `SQLite`
 
 ### 本地开发启动
+
+前端选型、生产浏览器回归与桌面验收命令见[前端重构与验收](docs/design/2026-11-29-frontend-refactor.md)。
 
 1. 启动后端
 

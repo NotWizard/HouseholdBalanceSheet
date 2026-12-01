@@ -318,8 +318,8 @@ test('单个删除必须经二次确认弹窗，不再直接触发删除', async
 
   // 确认弹窗存在且有确认删除按钮与不可撤销提示
   assert.match(dialogsSource, /singleDeleteTarget/);
-  assert.match(dialogsSource, /确认删除/);
-  assert.match(dialogsSource, /此操作不可撤销/);
+  assert.match(dialogsSource, /entryCopy.confirmDelete/);
+  assert.match(dialogsSource, /entryCopy.singleDeleteWarning/);
   // 确认动作才真正触发删除
   assert.match(pageSource, /const confirmDeleteHolding = useCallback\([\s\S]*?deleteHoldingMutation\.mutate/);
 });

@@ -1,3 +1,4 @@
+import { settingsCopy } from '../../content/settingsCopy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '../ui/button';
@@ -45,7 +46,7 @@ const presets: Record<
     name: 'Anthropic',
     model: '',
   },
-  custom: { url: '', protocol: 'responses', name: '自定义兼容接口', model: '' },
+  custom: { url: '', protocol: 'responses', name: settingsCopy.customService, model: '' },
 };
 const initial: ProviderPayload = {
   name: 'DeepSeek',
@@ -86,16 +87,19 @@ export function AIProviderSettings() {
     storage: string;
   }>({ configured: false, storage: 'none' });
   const initialized = useRef(false);
+  const selectionVersion = useRef(0);
   const choose = useCallback((row: AIProvider) => {
+    const version = ++selectionVersion.current;
     setSelected(row.id);
     setForm(toPayload(row));
     setKey('');
     setModels([]);
     setError('');
     setMessage('');
+    setKeyInfo({ configured: false, storage: 'none' });
     void aiKeyStatus(row)
-      .then(setKeyInfo)
-      .catch(() => setKeyInfo({ configured: false, storage: 'none' }));
+      .then((info) => { if (version === selectionVersion.current) setKeyInfo(info); })
+      .catch((e) => { if (version === selectionVersion.current) setError(formatError(e)); });
   }, []);
   useEffect(() => {
     if (!initialized.current && query.data) {
@@ -105,6 +109,13 @@ export function AIProviderSettings() {
     }
   }, [query.data, choose]);
   const saved = query.data?.find((row) => row.id === selected);
+  const sameEndpoint = !!saved && form.provider === saved.provider && form.protocol === saved.protocol && form.base_url === saved.base_url;
+  const clearEndpointDrafts = () => {
+    setKey('');
+    setModels([]);
+    setMessage('');
+    setError('');
+  };
   const updateCache = (row: AIProvider) =>
     client.setQueryData<AIProvider[]>(['ai-providers'], (old) => [
       ...(old ?? []).filter((item) => item.id !== row.id),
@@ -112,6 +123,7 @@ export function AIProviderSettings() {
     ]);
   const save = useMutation({
     mutationFn: async () => {
+      ++selectionVersion.current;
       const row = await saveAIProvider(
         { ...form, model: form.model.trim() || '__select_model__' },
         selected ?? undefined,
@@ -125,12 +137,12 @@ export function AIProviderSettings() {
         setKey('');
         setMessage(
           result.storage === 'encrypted'
-            ? '配置已保存；密钥已在本机加密保存。'
-            : '配置已保存；密钥仅在本次会话中使用，不会明文落盘。',
+            ? settingsCopy.encryptedKey
+            : settingsCopy.sessionKey,
         );
       } else {
         setKeyInfo(await aiKeyStatus(row));
-        setMessage('配置已保存。未选择模型时可先读取模型列表，再保存模型。');
+        setMessage(settingsCopy.configSaved);
       }
       return row;
     },
@@ -143,27 +155,27 @@ export function AIProviderSettings() {
   const test = useMutation({
     mutationFn: (image: boolean) => {
       if (!saved || saved.model === '__select_model__')
-        throw new Error('请保存一个真实模型ID后再测试');
+        throw new Error(settingsCopy.chooseModel);
       return testAIProvider(saved, image);
     },
     onSuccess: (result) => {
       updateCache(result.provider);
       setError('');
       setMessage(
-        `验证通过。服务返回用量：${JSON.stringify(result.usage)}；不推测费用。`,
+        settingsCopy.verificationUsage(JSON.stringify(result.usage)),
       );
     },
     onError: (e) => setError(formatError(e)),
   });
   const discover = useMutation({
     mutationFn: () => {
-      if (!saved) throw new Error('请先保存连接与密钥');
+      if (!saved) throw new Error(settingsCopy.saveFirst);
       return discoverAIModels(saved);
     },
     onSuccess: (result) => {
       setModels(result);
       setMessage(
-        `获取到${result.length}个模型。请选模型后保存；图片能力仍需单独验证。`,
+        settingsCopy.modelsFound(result.length),
       );
       setError('');
     },
@@ -172,6 +184,7 @@ export function AIProviderSettings() {
   const remove = useMutation({
     mutationFn: deleteAIProvider,
     onSuccess: () => {
+      ++selectionVersion.current;
       setSelected(null);
       setForm(initial);
       setKeyInfo({ configured: false, storage: 'none' });
@@ -188,10 +201,8 @@ export function AIProviderSettings() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>AI 识别服务</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          使用自己的API账户。密钥不会进入账本、迁移包或日志；图片与财务资料只在你确认后发送。
-        </p>
+        <CardTitle>{settingsCopy.aiTitle}</CardTitle>
+        <p className="text-sm text-muted-foreground">{settingsCopy.aiDescription}</p>
       </CardHeader>
       <CardContent>
         <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
@@ -205,11 +216,11 @@ export function AIProviderSettings() {
                 onClick={() => choose(row)}
               >
                 <strong className="block text-sm">
-                  {row.name} {row.is_default ? '· 默认' : ''}
+                  {row.name} {row.is_default ? settingsCopy.isDefault : ''}
                 </strong>
                 <span className="mt-1 block text-xs text-muted-foreground break-all">
-                  {row.model === '__select_model__' ? '待选择模型' : row.model}{' '}
-                  · {row.image_verified ? '图片已验证' : '图片未验证'}
+                  {row.model === '__select_model__' ? settingsCopy.modelPending : row.model}{' '}
+                  · {row.image_verified ? settingsCopy.imageTested : settingsCopy.noImageTest}
                 </span>
               </button>
             ))}
@@ -217,16 +228,17 @@ export function AIProviderSettings() {
               variant="outline"
               disabled={busy}
               onClick={() => {
+                initialized.current = true;
+                ++selectionVersion.current;
                 setSelected(null);
                 setForm(initial);
                 setKey('');
                 setModels([]);
                 setKeyInfo({ configured: false, storage: 'none' });
+                setMessage('');
                 setError('');
               }}
-            >
-              新增服务配置
-            </Button>
+            >{settingsCopy.addProvider}</Button>
             {query.isError ? (
               <p role="alert" className="text-sm text-destructive">
                 {formatError(query.error)}
@@ -237,13 +249,11 @@ export function AIProviderSettings() {
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              save.mutate();
+              if (!busy) save.mutate();
             }}
           >
             <div className="grid gap-4 sm:grid-cols-2">
-              <label>
-                配置名称
-                <Input
+              <label>{settingsCopy.configName}<Input
                   required
                   disabled={busy}
                   value={form.name}
@@ -272,7 +282,7 @@ export function AIProviderSettings() {
                       model: preset.model,
                       name: preset.name,
                     }));
-                    setModels([]);
+                    clearEndpointDrafts();
                   }}
                   options={Object.entries(presets).map(([value, item]) => ({
                     value,
@@ -288,16 +298,15 @@ export function AIProviderSettings() {
                 disabled={busy}
                 value={form.base_url}
                 placeholder="https://your-provider.example/v1"
-                onChange={(event) =>
+                onChange={(event) => {
+                  clearEndpointDrafts();
                   setForm((current) => ({
                     ...current,
                     base_url: event.target.value,
-                  }))
-                }
+                  }));
+                }}
               />
-              <span className="mt-1 block text-xs text-muted-foreground">
-                远程须为HTTPS；不要把密钥放进URL。更换地址或协议后须重新填写密钥。
-              </span>
+              <span className="mt-1 block text-xs text-muted-foreground">{settingsCopy.urlHelp}</span>
             </label>
             <label className="block">
               API Key
@@ -308,30 +317,27 @@ export function AIProviderSettings() {
                 value={key}
                 onChange={(event) => setKey(event.target.value)}
                 placeholder={
-                  keyInfo.configured
-                    ? '已配置，不重复填写则保留'
-                    : '填写你的API Key；Web端仅在会话内存使用'
+                  sameEndpoint && keyInfo.configured
+                    ? settingsCopy.keyConfigured
+                    : settingsCopy.keyPlaceholder
                 }
               />
               <span className="mt-1 block text-xs text-muted-foreground">
-                {keyInfo.configured
-                  ? `密钥状态：${keyInfo.storage === 'encrypted' ? '本机加密保存' : '仅当前会话'}`
-                  : '尚未保存密钥；自托管也可使用服务端环境配置。'}{' '}
-                密钥保存后不可回读。
-              </span>
+                {sameEndpoint && keyInfo.configured
+                  ? settingsCopy.keyStatus(keyInfo.storage === 'encrypted' ? '本机加密保存' : '仅当前会话')
+                  : settingsCopy.notConfigured}{' '}{settingsCopy.hiddenKey}</span>
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label>
-                协议
-                <Select
+              <label>{settingsCopy.protocol}<Select
                   disabled={busy}
                   value={form.protocol}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    clearEndpointDrafts();
                     setForm((current) => ({
                       ...current,
                       protocol: event.target.value as AIProvider['protocol'],
-                    }))
-                  }
+                    }));
+                  }}
                   options={
                     form.provider === 'gemini'
                       ? [{ value: 'gemini', label: 'Gemini generateContent' }]
@@ -340,19 +346,17 @@ export function AIProviderSettings() {
                         : [
                             {
                               value: 'responses',
-                              label: 'OpenAI Responses 兼容',
+                              label: settingsCopy.responses,
                             },
                             {
                               value: 'chat',
-                              label: 'OpenAI Chat Completions 兼容',
+                              label: settingsCopy.chat,
                             },
                           ]
                   }
                 />
               </label>
-              <label>
-                模型ID
-                <Input
+              <label>{settingsCopy.modelId}<Input
                   disabled={busy}
                   value={form.model === '__select_model__' ? '' : form.model}
                   onChange={(event) =>
@@ -361,14 +365,12 @@ export function AIProviderSettings() {
                       model: event.target.value,
                     }))
                   }
-                  placeholder="可先保存连接，再获取模型列表"
+                  placeholder={settingsCopy.modelPlaceholder}
                 />
               </label>
             </div>
-            {models.length ? (
-              <label className="block">
-                选择服务端模型
-                <Select
+            {sameEndpoint && models.length ? (
+              <label className="block">{settingsCopy.modelOptions}<Select
                   disabled={busy}
                   value={form.model}
                   onChange={(event) =>
@@ -378,10 +380,10 @@ export function AIProviderSettings() {
                     }))
                   }
                   options={[
-                    { value: '__select_model__', label: '请选择模型' },
+                    { value: '__select_model__', label: settingsCopy.modelPrompt },
                     ...models.map((model) => ({
                       value: model.id,
-                      label: `${model.id}${model.input_modalities.includes('image') ? ' · 声明图片输入' : ''}`,
+                      label: `${model.id}${model.input_modalities.includes('image') ? settingsCopy.imageInput : ''}`,
                     })),
                   ]}
                 />
@@ -399,9 +401,7 @@ export function AIProviderSettings() {
                       allow_local_http: event.target.checked,
                     }))
                   }
-                />
-                允许本机HTTP服务（仅loopback）
-              </label>
+                />{settingsCopy.loopback}</label>
               <label className="flex items-center gap-2">
                 <input
                   disabled={busy}
@@ -413,16 +413,10 @@ export function AIProviderSettings() {
                       is_default: event.target.checked,
                     }))
                   }
-                />
-                设为默认服务
-              </label>
+                />{settingsCopy.defaultProvider}</label>
             </div>
             {saved ? (
-              <p className="text-xs text-muted-foreground">
-                连接：{saved.text_verified ? '已验证' : '待验证'} · 图片：
-                {saved.image_verified ? '已验证' : '待验证'}
-                。测试图片为应用生成的非敏感图，不使用你的截图。
-              </p>
+              <p className="text-xs text-muted-foreground">{settingsCopy.connection}{saved.text_verified ? settingsCopy.verified : settingsCopy.unverified}{settingsCopy.imageStatus}{saved.image_verified ? settingsCopy.verified : settingsCopy.unverified}{settingsCopy.nonSensitiveTest}</p>
             ) : null}
             {error ? (
               <p
@@ -442,50 +436,40 @@ export function AIProviderSettings() {
             ) : null}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={busy}>
-                {save.isPending ? '保存中…' : '保存配置'}
+                {save.isPending ? settingsCopy.saving : settingsCopy.saveConfig}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy || !saved || !!dirty}
                 onClick={() => discover.mutate()}
-              >
-                获取模型列表
-              </Button>
+              >{settingsCopy.loadModels}</Button>
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy || !saved || !!dirty}
                 onClick={() => test.mutate(false)}
-              >
-                测试连接
-              </Button>
+              >{settingsCopy.testConnection}</Button>
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy || !saved || !!dirty}
                 onClick={() => test.mutate(true)}
-              >
-                验证图片能力
-              </Button>
+              >{settingsCopy.verifyImage}</Button>
               {saved ? (
                 <Button
                   type="button"
                   variant="ghost"
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm('删除此服务配置与保存的密钥？'))
+                    if (window.confirm(settingsCopy.confirmDelete))
                       remove.mutate(saved);
                   }}
-                >
-                  删除配置
-                </Button>
+                >{settingsCopy.deleteConfig}</Button>
               ) : null}
             </div>
             {busy ? (
-              <p className="text-xs text-muted-foreground">
-                处理中，请稍候。连接/图片测试有明确超时，失败不会修改账本。
-              </p>
+              <p className="text-xs text-muted-foreground">{settingsCopy.pending}</p>
             ) : null}
           </form>
         </div>

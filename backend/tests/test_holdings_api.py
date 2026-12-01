@@ -45,6 +45,22 @@ def _find_category_path(tree: list[dict], path: tuple[str, str, str]) -> tuple[d
     raise AssertionError(f"分类路径不存在: {path}")
 
 
+def test_asset_without_allocation_target_roundtrips_and_still_validates_explicit_target():
+    with TestClient(app) as client:
+        member = client.post("/api/v1/members", json={"name": "目标留空验收"}).json()["data"]
+        l1 = client.get("/api/v1/categories", params={"type": "asset"}).json()["data"][0]
+        l2 = l1["children"][0]
+        payload = {"member_id": member["id"], "type": "asset", "name": "资产",
+                   "currency": "CNY", "amount_original": "100", "category_l1_id": l1["id"],
+                   "category_l2_id": l2["id"], "category_l3_id": l2["children"][0]["id"]}
+        created = client.post("/api/v1/holdings", json=payload)
+        assert created.status_code == 200 and created.json()["data"]["target_ratio"] is None
+        url = "/api/v1/holdings/" + str(created.json()["data"]["id"])
+        assert client.put(url, json={**payload, "target_ratio": 101}).status_code == 400
+        assert client.put(url, json={**payload, "target_ratio": 25}).json()["data"]["target_ratio"] == 25
+        assert client.put(url, json={**payload, "target_ratio": None}).json()["data"]["target_ratio"] is None
+
+
 def test_create_holding_via_api_creates_snapshot():
     _reset_runtime_data()
     with TestClient(app) as client:

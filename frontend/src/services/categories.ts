@@ -1,6 +1,6 @@
 import { getJSON } from './apiClient';
-import type { CategoryNode } from '../types';
+import { categoryTree } from './ledgerContract';
 
 export function fetchCategories(type: 'asset' | 'liability') {
-  return getJSON<CategoryNode[]>(`/categories?type=${type}`);
+  return getJSON<unknown>(`/categories?type=${type}`).then((value) => categoryTree(value, type));
 }

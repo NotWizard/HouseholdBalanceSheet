@@ -4,9 +4,12 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 import {
-  didLatestUpdateCheckFail,
+  formatUpdateDate,
   getDesktopUpdateSettingsButtonLabel,
   getDesktopUpdateButtonLabel,
+} from '../src/content/desktopUpdates.ts';
+import {
+  didLatestUpdateCheckFail,
   isDesktopUpdateBusy,
   normalizeUpdateState,
   resolveDesktopUpdateClickAction,
@@ -256,16 +259,15 @@ test('手动检查会在 60 秒内复用结果并识别本次网络失败', () =
   );
 });
 
-test('左下角更新入口的安装确认有 catch 兜底，不产生 unhandled rejection', () => {
-  // 组件无法 node --test 渲染，用源码级断言锁定（与设置页卡片的 catch 语义对齐）
-  const source = readFileSync(
-    resolve(process.cwd(), 'src/components/layout/DesktopUpdateNotice.tsx'),
-    'utf8'
-  );
-  const confirmBlock = source.match(/const confirmInstall = async[\s\S]*?\n  \};/);
-  assert.ok(confirmBlock, '应找到 confirmInstall');
-  assert.match(confirmBlock[0], /catch/);
-  assert.match(confirmBlock[0], /setInstallError/);
+test('非法桌面更新数据不可作为发布链接、可选操作或渲染文本', () => {
+  assert.equal(normalizeUpdateState({status: 'unexpected'}), null);
+  assert.equal(normalizeUpdateState({status: 'downloading', progress: NaN}), null);
+  assert.equal(normalizeUpdateState({status: 'error', errorMessage: {}}), null);
+  assert.equal(normalizeUpdateState({status: 'available', releaseUrl: 'https://example.com/a'})?.releaseUrl, null);
+  assert.equal(normalizeUpdateState({status: 'available', latestVersion: 4}), null);
+  assert.equal(formatUpdateDate('2026-11-28T17:00:00Z','Asia/Shanghai'), '2026/11/29');
+  assert.equal(formatUpdateDate('2026-11-28T17:00:00Z','America/Los_Angeles'), '2026/11/28');
+  assert.equal(formatUpdateDate(undefined, 'Asia/Shanghai'), null);
 });
 
 test('useDesktopUpdateState 使用模块级单订阅多播，不再每调用方各挂一份 IPC 监听', () => {

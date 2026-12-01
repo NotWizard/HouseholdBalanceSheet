@@ -1,7 +1,8 @@
 import { Check, ChevronDown, Search } from 'lucide-react';
 import * as React from 'react';
-
 import { cn } from '../../lib/cn';
+import { lineFieldStyle } from './controlStyles';
+import { uiText } from '../../content/controls';
 
 export interface SearchableSelectOption {
   label: string;
@@ -10,6 +11,8 @@ export interface SearchableSelectOption {
 }
 
 type SearchableSelectProps = {
+  id?: string;
+  'aria-label'?: string;
   value: string;
   options: SearchableSelectOption[];
   onValueChange: (value: string) => void;
@@ -21,148 +24,117 @@ type SearchableSelectProps = {
 };
 
 export const SearchableSelect = React.forwardRef<HTMLInputElement, SearchableSelectProps>(
-  (
-    {
-      value,
-      options,
-      onValueChange,
-      placeholder = '请输入关键词搜索',
-      emptyMessage = '没有匹配项',
-      disabled = false,
-      className,
-      inputClassName,
-    },
-    ref
-  ) => {
-    const containerRef = React.useRef<HTMLDivElement>(null);
-    const inputRef = React.useRef<HTMLInputElement>(null);
+  ({ id, 'aria-label': label, value, options, onValueChange, placeholder = uiText.searchOptions,
+    emptyMessage = uiText.noOptions, disabled = false, className, inputClassName }, ref) => {
+    const input = React.useRef<HTMLInputElement>(null);
+    const list = React.useRef<HTMLUListElement>(null);
+    const listId = React.useId();
     const [open, setOpen] = React.useState(false);
-    const [query, setQuery] = React.useState('');
+    const [query, setQuery] = React.useState<string | null>(null);
+    const [highlight, setHighlight] = React.useState<string | null>(null);
+    React.useImperativeHandle(ref, () => input.current!);
+    const selected = options.find(option => String(option.value) === value);
+    const term = query?.trim().toLowerCase();
+    const results = term ? options.filter(option =>
+      `${option.label} ${option.value} ${option.searchText ?? ''}`.toLowerCase().includes(term)) : options;
+    const index = results.findIndex(option => String(option.value) === highlight);
+    const active = index < 0 ? 0 : index;
 
-    React.useImperativeHandle(ref, () => inputRef.current as HTMLInputElement);
-
-    const selectedOption = React.useMemo(
-      () => options.find((option) => String(option.value) === value),
-      [options, value]
-    );
-
-    const selectedLabel = selectedOption?.label ?? '';
-
-    React.useEffect(() => {
-      if (!open) {
-        setQuery(selectedLabel);
-      }
-    }, [open, selectedLabel]);
-
-    React.useEffect(() => {
-      const handlePointerDown = (event: MouseEvent) => {
-        if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-          setOpen(false);
-        }
-      };
-
-      document.addEventListener('mousedown', handlePointerDown);
-      return () => document.removeEventListener('mousedown', handlePointerDown);
-    }, []);
-
-    const filteredOptions = React.useMemo(() => {
-      const keyword = query.trim().toLowerCase();
-      if (!keyword) {
-        return options;
-      }
-
-      return options.filter((option) => {
-        const haystack = `${option.label} ${option.searchText ?? ''} ${String(option.value)}`.toLowerCase();
-        return haystack.includes(keyword);
-      });
-    }, [options, query]);
-
-    const handleSelect = (option: SearchableSelectOption) => {
+    const begin = () => { setQuery(null); setHighlight(value); setOpen(true); };
+    const choose = (option: SearchableSelectOption) => {
       onValueChange(String(option.value));
-      setQuery(option.label);
       setOpen(false);
     };
 
-    return (
-      <div ref={containerRef} className={cn('relative', className)}>
-        <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          ref={inputRef}
-          type="text"
-          value={open ? query : selectedLabel}
-          placeholder={placeholder}
-          disabled={disabled}
-          onFocus={(event) => {
-            setOpen(true);
-            setQuery(selectedLabel);
-            event.currentTarget.select();
-          }}
-          onChange={(event) => {
-            setOpen(true);
-            setQuery(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              setOpen(false);
-              return;
-            }
-            if (event.key === 'Enter' && open && filteredOptions.length > 0) {
-              event.preventDefault();
-              handleSelect(filteredOptions[0]);
-            }
-          }}
-          className={cn(
-            'flex h-10 w-full rounded-lg border bg-card pl-9 pr-10 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-            inputClassName
-          )}
-        />
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label="切换下拉菜单"
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition hover:bg-slate-100 disabled:cursor-not-allowed"
-          onClick={() => {
-            setOpen((prev) => {
-              const next = !prev;
-              if (next) {
-                requestAnimationFrame(() => inputRef.current?.focus());
-              }
-              return next;
-            });
-          }}
-        >
-          <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
-        </button>
+    React.useLayoutEffect(() => {
+      const panel = list.current;
+      const anchor = input.current;
+      if (!open || !panel || !anchor || typeof panel.showPopover !== 'function') return;
+      // With no Popover API the list stays in normal flow, inside the scrollable form.
+      panel.setAttribute('popover', 'manual');
+      panel.showPopover();
+      const position = () => {
+        const rect = anchor.getBoundingClientRect();
+        const below = window.innerHeight - rect.bottom - 8;
+        const above = rect.top - 8;
+        const up = below < 180 && above > below;
+        Object.assign(panel.style, {
+          position: 'fixed', margin: '0', inset: 'auto', left: `${rect.left}px`, width: `${rect.width}px`,
+          maxHeight: `${Math.max(0, Math.min(240, up ? above : below))}px`,
+          ...(up ? { bottom: `${window.innerHeight - rect.top + 4}px` } : { top: `${rect.bottom + 4}px` }),
+        });
+      };
+      position();
+      window.addEventListener('resize', position);
+      window.addEventListener('scroll', position, true);
+      return () => {
+        panel.hidePopover();
+        window.removeEventListener('resize', position);
+        window.removeEventListener('scroll', position, true);
+      };
+    }, [open]);
 
-        {open ? (
-          <div className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-card">
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map((option) => {
-                const selected = String(option.value) === value;
-                return (
-                  <button
-                    key={String(option.value)}
-                    type="button"
-                    className={cn(
-                      'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
-                      selected ? 'bg-primary/10 text-primary' : 'hover:bg-slate-100'
-                    )}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => handleSelect(option)}
-                  >
-                    <span>{option.label}</span>
-                    {selected ? <Check className="h-4 w-4" /> : null}
-                  </button>
-                );
-              })
-            ) : (
-              <div className="px-3 py-2 text-sm text-muted-foreground">{emptyMessage}</div>
-            )}
-          </div>
-        ) : null}
+    React.useLayoutEffect(() => {
+      if (open) list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+    }, [active, open, query]);
+
+    return (
+      <div className={cn('min-w-0', className)}>
+        <div className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            ref={input} id={id} role="combobox" type="text" autoComplete="off"
+            aria-label={label ?? (id ? undefined : placeholder)} aria-autocomplete="list"
+            aria-expanded={open} aria-controls={open ? listId : undefined}
+            aria-activedescendant={open && results.length ? `${listId}-${active}` : undefined}
+            value={(open ? query : null) ?? selected?.label ?? ''} placeholder={placeholder} disabled={disabled}
+            className={cn(lineFieldStyle, 'pl-9 pr-10', inputClassName)}
+            onFocus={event => event.currentTarget.select()}
+            onClick={() => { if (!open) begin(); }}
+            onBlur={() => setOpen(false)}
+            onChange={event => { setQuery(event.target.value); setHighlight(null); setOpen(true); }}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+              if (event.key === 'Escape' && open) {
+                event.preventDefault(); event.stopPropagation(); setOpen(false);
+              } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (!open) { begin(); return; }
+                const next = Math.max(0, Math.min(active + (event.key === 'ArrowDown' ? 1 : -1), results.length - 1));
+                setHighlight(results[next] ? String(results[next].value) : null);
+              } else if (event.key === 'Enter' && open) {
+                event.preventDefault();
+                if (results[active]) choose(results[active]);
+              }
+            }}
+          />
+          <button
+            type="button" tabIndex={-1} disabled={disabled} aria-label={uiText.toggleOptions}
+            aria-expanded={open} aria-controls={open ? listId : undefined}
+            className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => { input.current?.focus(); if (open) setOpen(false); else begin(); }}
+          >
+            <ChevronDown aria-hidden="true" className={cn('h-4 w-4 motion-safe:transition-transform', open && 'rotate-180')} />
+          </button>
+        </div>
+        {open && (
+          <ul ref={list} id={listId} role="listbox" aria-label={label ?? placeholder}
+            className="mt-1 max-h-60 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1 text-popover-foreground shadow-elevated"
+            onMouseDown={event => event.preventDefault()}>
+            {results.map((option, i) => (
+              <li key={option.value} id={`${listId}-${i}`} role="option" aria-selected={i === active}
+                className={cn('flex cursor-pointer items-center justify-between gap-2 break-words rounded-md px-3 py-2 text-sm hover:bg-secondary', i === active && 'bg-secondary text-secondary-foreground')}
+                onClick={() => choose(option)}>
+                <span>{option.label}</span>
+                {String(option.value) === value && <Check aria-hidden="true" className="h-4 w-4 shrink-0" />}
+              </li>
+            ))}
+            {!results.length && <li role="option" aria-disabled="true" aria-selected="false" className="px-3 py-2 text-sm text-muted-foreground">{emptyMessage}</li>}
+          </ul>
+        )}
       </div>
     );
   }
 );
-
 SearchableSelect.displayName = 'SearchableSelect';

@@ -1,10 +1,11 @@
 import { getJSON, putJSON } from './apiClient';
-import type { Settings, SettingsUpdatePayload } from '../types';
+import type { SettingsUpdatePayload } from '../types';
+import { ledgerSettings } from './ledgerContract';
 
 export function fetchSettings() {
-  return getJSON<Settings>('/settings');
+  return getJSON<unknown>('/settings').then(ledgerSettings);
 }
 
 export function updateSettings(payload: SettingsUpdatePayload) {
-  return putJSON<Settings>('/settings', payload);
+  return putJSON<unknown>('/settings', payload).then(ledgerSettings);
 }

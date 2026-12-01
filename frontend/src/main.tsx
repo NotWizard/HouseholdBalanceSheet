@@ -7,6 +7,7 @@ import App from './App';
 import { ROUTER_FUTURE_FLAGS, resolveRouterKind } from './app/routerConfig';
 import { isDesktopRuntime } from './config/runtime';
 import './index.css';
+import './styles/workspace.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

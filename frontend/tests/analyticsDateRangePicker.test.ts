@@ -5,7 +5,6 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
-  buildCalendarDays,
   buildPresetOptions,
   buildRangeSummary,
 } from '../src/components/analytics/analyticsDateRangePickerState.ts';
@@ -44,31 +43,17 @@ test('分析看板时间区间摘要与快捷范围会按行为生成', () => {
 test('分析看板应将标题与筛选区放在同一行，并让 tab 卡片只保留视图切换', () => {
   const analyticsPageSource = readFrontendFile('src/pages/AnalyticsPage.tsx');
 
-  assert.match(analyticsPageSource, /<div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">/);
-  assert.match(analyticsPageSource, /<div className="min-w-0 xl:ml-6 xl:flex xl:flex-shrink-0 xl:justify-end">/);
-  assert.match(analyticsPageSource, /analyticsView === 'currency' \?/);
-  assert.match(analyticsPageSource, /<Select/);
+  assert.match(analyticsPageSource, /<PageHeader title=\{analysisCopy\.page\}/);
   assert.match(analyticsPageSource, /<AnalyticsDateRangePicker/);
-  assert.match(analyticsPageSource, /VIEW_OPTIONS\.map/);
-  assert.match(analyticsPageSource, /bg-slate-100\/88 p-1\.5/);
-  assert.match(analyticsPageSource, /CardContent className="p-4 lg:p-5"/);
-  assert.doesNotMatch(
-    analyticsPageSource,
-    /<Card[\s\S]*?analyticsView === 'currency' \?[\s\S]*?<Select[\s\S]*?<AnalyticsDateRangePicker/
-  );
+  assert.match(analyticsPageSource, /<nav aria-label=\{analysisCopy\.viewNav\}/);
+  assert.match(analyticsPageSource, /aria-current=\{analyticsView === item.value/);
 });
 
-test('分析看板时间区间组件会生成完整日历网格并正确标记禁用日期', () => {
-  const days = buildCalendarDays(
-    new Date(2025, 3, 1),
-    '2025-04-15',
-    '2025-04-05',
-    '2025-04-25'
-  );
-
-  assert.equal(days.length, 42);
-  assert.equal(days.some((item) => item.value === '2025-04-15' && item.isSelected), true);
-  assert.equal(days.some((item) => item.value === '2025-04-01' && item.isDisabled), true);
-  assert.equal(days.some((item) => item.value === '2025-04-26' && item.isDisabled), true);
-  assert.equal(days.some((item) => item.value === '2025-04-10' && item.isDisabled), false);
+test('账本日期不受浏览器 DST 周末影响；快捷范围收敛至月末和账本边界', () => {
+  assert.equal(buildRangeSummary('2026-03-07', '2026-03-09', '', ''), '已选 3 天');
+  assert.equal(buildRangeSummary('2026-02-30', '2026-03-09', '', ''), '暂未设置');
+  assert.equal(buildRangeSummary('2026-03-10', '2026-03-09', '', ''), '暂未设置');
+  assert.deepEqual(buildPresetOptions('2023-06-01', '2024-05-31').map(item => item.startDate),
+    ['2024-02-29', '2023-11-30', '2023-06-01']);
+  assert.deepEqual(buildPresetOptions('2024-05-30', '2024-02-30'), []);
 });

@@ -1,3 +1,4 @@
+import { entryCopy } from '../../content/entryCopy.ts';
 import type { Holding, Member } from '../../types';
 
 export type BulkDeleteSummary = {
@@ -9,7 +10,7 @@ export type BulkDeleteSummary = {
 };
 
 export type TargetRatioStatus = {
-  label: '未达标' | '已达标' | '已超出';
+  label: typeof entryCopy.under | typeof entryCopy.inRange | typeof entryCopy.over;
   detail: string;
   badgeClassName: string;
   detailClassName: string;
@@ -44,7 +45,7 @@ export function buildBulkErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message) {
     return error.message;
   }
-  return '批量删除失败，请稍后重试';
+  return entryCopy.bulkDeleteFailed;
 }
 
 export function sumAssetTargetRatio(rows: Holding[]): number {
@@ -80,25 +81,25 @@ export function buildTargetRatioStatus(totalRatio: number): TargetRatioStatus {
   const delta = 100 - totalRatio;
   if (Math.abs(delta) <= TARGET_RATIO_EPSILON) {
     return {
-      label: '已达标',
-      detail: '已达到 100.0%',
-      badgeClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-      detailClassName: 'text-emerald-700',
+      label: entryCopy.inRange,
+      detail: entryCopy.exactlyBalanced,
+      badgeClassName: 'border-positive/30 bg-positive-tint text-positive',
+      detailClassName: 'text-positive',
     };
   }
   if (delta > 0) {
     return {
-      label: '未达标',
-      detail: `还差 ${formatTargetRatioDelta(delta)}`,
-      badgeClassName: 'border-amber-200 bg-amber-50 text-amber-700',
-      detailClassName: 'text-amber-700',
+      label: entryCopy.under,
+      detail: entryCopy.belowBy(formatTargetRatioDelta(delta)),
+      badgeClassName: 'border-warning/30 bg-warning-tint text-warning',
+      detailClassName: 'text-warning',
     };
   }
   return {
-    label: '已超出',
-    detail: `超出 ${formatTargetRatioDelta(delta)}`,
-    badgeClassName: 'border-rose-200 bg-rose-50 text-rose-700',
-    detailClassName: 'text-rose-700',
+    label: entryCopy.over,
+    detail: entryCopy.aboveBy(formatTargetRatioDelta(delta)),
+    badgeClassName: 'border-negative/30 bg-negative-tint text-negative',
+    detailClassName: 'text-negative',
   };
 }
 
@@ -131,7 +132,7 @@ export function buildMemberAllocationSummaries(
   const orphanEntries = orphanIds.map<Member>((memberId) => ({
     id: memberId,
     family_id: 0,
-    name: `成员 ${memberId}`,
+    name: entryCopy.memberNumber(memberId),
     created_at: '',
     updated_at: '',
   }));
@@ -153,7 +154,7 @@ export function buildMemberAllocationSummaries(
       totalRatio,
       status,
       delta,
-      needsAdjustment: status.label !== '已达标' && memberAssets.length > 0,
+      needsAdjustment: status.label !== entryCopy.inRange && memberAssets.length > 0,
       hasAssets: memberAssets.length > 0,
     };
   });
@@ -183,9 +184,9 @@ export function summarizeMemberAllocations(
       overview.withoutAssets += 1;
       return;
     }
-    if (summary.status.label === '已达标') {
+    if (summary.status.label === entryCopy.inRange) {
       overview.balanced += 1;
-    } else if (summary.status.label === '未达标') {
+    } else if (summary.status.label === entryCopy.under) {
       overview.underAllocated += 1;
     } else {
       overview.overAllocated += 1;

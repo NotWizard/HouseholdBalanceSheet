@@ -1,9 +1,11 @@
+import { entryCopy } from '../../content/entryCopy';
 import { Check, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import * as React from 'react';
 import { memo } from 'react';
 
 import { cn } from '../../lib/cn';
 import type { CategoryNode } from '../../types';
+import { formCopy } from '../../content/forms';
 import {
   buildFlatSearchResults,
   resolvePathFromValue,
@@ -12,6 +14,7 @@ import {
 } from './categoryTreePickerLogic';
 
 type CategoryTreePickerProps = {
+  id: string;
   value: CategoryPickerValue | null;
   onChange: (value: CategoryPickerValue) => void;
   assetTree: CategoryNode[];
@@ -24,6 +27,7 @@ type CategoryTreePickerProps = {
 type CategoryType = 'asset' | 'liability';
 
 function CategoryTreePickerBase({
+  id,
   value,
   onChange,
   assetTree,
@@ -38,6 +42,8 @@ function CategoryTreePickerBase({
     value ? { l1Id: value.l1Id, l2Id: value.l2Id } : {}
   );
   const [searchTerm, setSearchTerm] = React.useState('');
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const search = React.useRef<HTMLInputElement>(null);
 
   const resolvedPath = React.useMemo(
     () => resolvePathFromValue(value, assetTree, liabilityTree),
@@ -47,10 +53,7 @@ function CategoryTreePickerBase({
   const activeTree = activeType === 'asset' ? assetTree : liabilityTree;
 
   React.useEffect(() => {
-    // 关闭 popover 时清空搜索词，下次打开干净状态（点 outside 关闭逻辑下移到全局 mousedown）
-    if (!open) {
-      setSearchTerm('');
-    }
+    if (open) search.current?.focus({ preventScroll: true });
   }, [open]);
 
   const openPicker = () => {
@@ -66,6 +69,7 @@ function CategoryTreePickerBase({
     setSearchTerm('');
     setOpen(false);
     onOpenChange?.(false);
+    trigger.current?.focus({ preventScroll: true });
   };
 
   const handleSwitchType = (next: CategoryType) => {
@@ -100,8 +104,8 @@ function CategoryTreePickerBase({
   };
 
   const triggerLabel = resolvedPath
-    ? `${resolvedPath.type === 'asset' ? '资产' : '负债'} · ${resolvedPath.l1Name} / ${resolvedPath.l2Name} / ${resolvedPath.l3Name}`
-    : '请选择资产或负债的三级分类';
+    ? `${resolvedPath.type === 'asset' ? entryCopy.asset : entryCopy.liability} · ${resolvedPath.l1Name} / ${resolvedPath.l2Name} / ${resolvedPath.l3Name}`
+    : entryCopy.chooseCategory;
 
   const searchResults = React.useMemo(
     () => buildFlatSearchResults(activeTree, searchTerm, activeType),
@@ -115,11 +119,20 @@ function CategoryTreePickerBase({
   const typeChangedFromValue = value !== null && value.type !== activeType;
 
   return (
-    <div className={cn(className)}>
+    <div className={cn(className)} onKeyDown={(event) => {
+      if (open && event.key === 'Escape' && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+        closePicker();
+      }
+    }}>
       <button
+        id={id}
+        ref={trigger}
         type="button"
         disabled={disabled}
-        aria-haspopup="listbox"
+        aria-controls={open ? id + '-panel' : undefined}
+        aria-describedby={id + '-value'}
         aria-expanded={open}
         onClick={() => (open ? closePicker() : openPicker())}
         className={cn(
@@ -127,7 +140,7 @@ function CategoryTreePickerBase({
           !resolvedPath && 'text-muted-foreground'
         )}
       >
-        <span className="truncate">{triggerLabel}</span>
+        <span id={id + '-value'} className="min-w-0 truncate">{triggerLabel}</span>
         <ChevronDown
           aria-hidden="true"
           className={cn('ml-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
@@ -135,43 +148,40 @@ function CategoryTreePickerBase({
       </button>
 
       {open ? (
-        <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
+        <div id={id + '-panel'} className="mt-2 overflow-hidden rounded-xl border bg-card shadow-card">
           {/* Tab */}
-          <div className="flex gap-1 border-b border-slate-200 p-2">
+          <div className="flex gap-1 p-2">
             {(['asset', 'liability'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
+                aria-pressed={activeType === t}
                 onClick={() => handleSwitchType(t)}
                 className={cn(
                   'flex-1 rounded-lg px-3 py-1.5 text-sm transition-colors',
-                  activeType === t ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-slate-100'
+                  activeType === t ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
                 )}
               >
-                {t === 'asset' ? `资产 (${assetTree.length})` : `负债 (${liabilityTree.length})`}
+                {t === 'asset' ? entryCopy.assetCount(assetTree.length) : entryCopy.liabilityCount(liabilityTree.length)}
               </button>
             ))}
           </div>
 
           {typeChangedFromValue ? (
-            <p className="border-b border-amber-100 bg-amber-50 px-3 py-1.5 text-xs text-amber-700">
-              切换类型后，选定一项才会替换原来的分类
-            </p>
+            <p className="bg-warning-tint px-3 py-1.5 text-xs text-warning">{entryCopy.typeSwitchHelp}</p>
           ) : null}
 
           {/* 面包屑 */}
           {!showingSearch ? (
-            <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1 bg-surface-subtle px-3 py-2 text-xs">
               <button
                 type="button"
                 onClick={() => setBreadcrumb({})}
                 className={cn(
                   'rounded px-1.5 py-0.5 transition-colors',
-                  !breadcrumb.l1Id ? 'font-medium text-primary' : 'text-muted-foreground hover:bg-slate-100'
+                  !breadcrumb.l1Id ? 'font-medium text-primary' : 'text-muted-foreground hover:bg-muted'
                 )}
-              >
-                全部
-              </button>
+              >{entryCopy.all}</button>
               {currentL1 ? (
                 <>
                   <ChevronRight aria-hidden="true" className="h-3 w-3 text-muted-foreground" />
@@ -180,7 +190,7 @@ function CategoryTreePickerBase({
                     onClick={() => setBreadcrumb({ l1Id: currentL1.id })}
                     className={cn(
                       'rounded px-1.5 py-0.5 transition-colors',
-                      !breadcrumb.l2Id ? 'font-medium text-primary' : 'text-muted-foreground hover:bg-slate-100'
+                      !breadcrumb.l2Id ? 'font-medium text-primary' : 'text-muted-foreground hover:bg-muted'
                     )}
                   >
                     {currentL1.name}
@@ -197,14 +207,16 @@ function CategoryTreePickerBase({
           ) : null}
 
           {/* 搜索框 */}
-          <div className="relative border-b border-slate-200 p-2">
+          <div className="relative p-2">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
+              ref={search}
+              aria-label={formCopy.searchCategory}
               type="text"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="输入名字直接搜（匹配一级/二级/三级）"
-              className="h-9 w-full rounded-md border border-slate-200 bg-card pl-8 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              placeholder={entryCopy.categorySearch}
+              className="h-9 w-full rounded-md border border-border bg-card pl-8 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 
@@ -226,7 +238,7 @@ function CategoryTreePickerBase({
                       onClick={() => handlePickSearchResult(result.l1Id, result.l2Id, result.l3Id)}
                       className={cn(
                         'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
-                        selected ? 'bg-primary/10 text-primary' : 'hover:bg-slate-100'
+                        selected ? 'bg-primary/10 text-primary' : 'hover:bg-muted'
                       )}
                     >
                       <span className="truncate">
@@ -237,7 +249,7 @@ function CategoryTreePickerBase({
                   );
                 })
               ) : (
-                <div className="px-3 py-4 text-center text-sm text-muted-foreground">没有匹配项</div>
+                <div className="px-3 py-4 text-center text-sm text-muted-foreground">{entryCopy.noMatches}</div>
               )
             ) : !currentL1 ? (
               activeTree.map((l1) => (
@@ -245,7 +257,7 @@ function CategoryTreePickerBase({
                   key={l1.id}
                   type="button"
                   onClick={() => handlePickL1(l1)}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-slate-100"
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
                 >
                   <span>{l1.name}</span>
                   <ChevronRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
@@ -257,7 +269,7 @@ function CategoryTreePickerBase({
                   key={l2.id}
                   type="button"
                   onClick={() => handlePickL2(l2, currentL1)}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-slate-100"
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
                 >
                   <span>{l2.name}</span>
                   <ChevronRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
@@ -276,7 +288,7 @@ function CategoryTreePickerBase({
                     onClick={() => handlePickL3(l3, currentL1, currentL2)}
                     className={cn(
                       'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
-                      selected ? 'bg-primary/10 text-primary' : 'hover:bg-slate-100'
+                      selected ? 'bg-primary/10 text-primary' : 'hover:bg-muted'
                     )}
                   >
                     <span>{l3.name}</span>

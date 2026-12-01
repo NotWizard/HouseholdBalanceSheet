@@ -1,0 +1,32 @@
+.ledger-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  inline-size: min(42rem, calc(100% - 1rem));
+  max-block-size: calc(100dvh - 1rem);
+  border-radius: var(--radius);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ledger-dialog[open] { display: flex; flex-direction: column; }
+.ledger-drawer {
+  margin-inline: auto 0;
+  inline-size: min(100%, 37.5rem);
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  max-inline-size: 100%;
+  border-radius: 0;
+}
+
+.ledger-dialog::backdrop {
+  background: rgb(16 24 40 / 40%);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-dialog[open] { animation: ledger-dialog-in 140ms ease-out; }
+  @keyframes ledger-dialog-in { from { opacity: 0; } }
+}

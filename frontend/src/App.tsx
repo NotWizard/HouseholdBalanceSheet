@@ -1,8 +1,9 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import { AppErrorBoundary } from './components/layout/AppErrorBoundary';
 import { AppShell } from './components/layout/AppShell';
+import { shellCopy } from './content/shell';
 
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((module) => ({ default: module.OverviewPage })));
 const EntryPage = lazy(() => import('./pages/EntryPage').then((module) => ({ default: module.EntryPage })));
@@ -14,17 +15,18 @@ const CashflowPage = lazy(() => import('./pages/CashflowPage').then(module => ({
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
-      页面加载中...
+    <div role="status" className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
+      {shellCopy.loading}
     </div>
   );
 }
 
 export default function App() {
+  const { pathname } = useLocation();
   return (
     <AppErrorBoundary>
       <AppShell>
-        <AppErrorBoundary>
+        <AppErrorBoundary key={pathname}>
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/" element={<OverviewPage />} />

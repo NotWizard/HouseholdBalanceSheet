@@ -1,3 +1,4 @@
+import { importsCopy } from '../../content/importsCopy';
 import {
   useCallback,
   useEffect,
@@ -39,28 +40,29 @@ import {
   type ImportBatch,
   type PreviewRow,
 } from '../../services/ai';
-import { invalidateAllHoldingDependentQueries } from '../../services/holdingRelatedQueries';
+import { invalidateAllHoldingDependentQueries, queryKeys } from '../../services/holdingRelatedQueries';
+import { fetchSettings } from '../../services/settings';
 import { triggerDownload } from '../../services/migration';
 import { formatError } from '../../utils/formatError';
-import { formatUtcDateTime } from '../../utils/format';
+import { businessDate, formatUtcDateTime } from '../../utils/format';
 import type { CategoryNode } from '../../types';
 import { importConsentKey } from './importConsent';
 
 const actions: Record<string, string> = {
-  insert: '新增',
-  update: '更新',
-  unchanged: '未变化',
-  needs_confirmation: '待确认',
-  error: '错误',
+  insert: importsCopy.insert,
+  update: importsCopy.update,
+  unchanged: importsCopy.unchanged,
+  needs_confirmation: importsCopy.needsConfirmation,
+  error: importsCopy.error,
 };
 const statuses: Record<string, string> = {
-  recognizing: '识别中',
-  draft: '待预检',
-  previewed: '待提交',
-  committed: '已提交',
-  failed: '识别失败',
-  interrupted: '已中断',
-  cancelled: '已取消',
+  recognizing: importsCopy.recognizing,
+  draft: importsCopy.draft,
+  previewed: importsCopy.previewed,
+  committed: importsCopy.committed,
+  failed: importsCopy.failed,
+  interrupted: importsCopy.interrupted,
+  cancelled: importsCopy.cancelled,
 };
 const valid = (row: PreviewRow) =>
   ['insert', 'update', 'unchanged'].includes(row.action);
@@ -85,9 +87,10 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   const [legacyCSV, setLegacyCSV] = useState(false);
   const [providerId, setProviderId] = useState('');
   const [memberIds, setMemberIds] = useState<number[] | null>(null);
-  const [observedAt, setObservedAt] = useState(
-    new Date().toLocaleDateString('en-CA'),
-  );
+  const settings = useQuery({ queryKey: queryKeys.settings.all(), queryFn: fetchSettings });
+  const [observationOverride, setObservedAt] = useState<string | null>(null);
+  const [openedAt] = useState(() => new Date());
+  const observedAt = observationOverride ?? (settings.data?.timezone ? businessDate(settings.data.timezone, openedAt) : '');
   const [instructions, setInstructions] = useState('');
   const [aggregation, setAggregation] = useState('individual');
   const [retain, setRetain] = useState(false);
@@ -95,11 +98,16 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   const [images, setImages] = useState<ImageSource[]>([]);
   const urls = useRef(new Set<string>());
   const [csv, setCSV] = useState<File | null>(null);
-  const [batch, setBatch] = useState<ImportBatch | null>(null);
+  const [activeBatch, setBatch] = useState<ImportBatch | null>(null);
+  // URL back/forward can change the domain independently of the select.
+  // Never offer corrections or confirm buttons for a different workflow.
+  const batch = activeBatch?.domain === domain &&
+    (tab === 'logs' || (tab === 'ai') === (activeBatch.source === 'ai')) ? activeBatch : null;
   const [selected, setSelected] = useState<number[]>([]);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState('all');
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<{
@@ -182,6 +190,8 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   const closeSource = useCallback(() => setSourceURL(''), []);
   const closeConfirm = useCallback(() => setSubmitConfirm(false), []);
   async function run(action: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError('');
     setNotice('');
@@ -191,6 +201,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
     } catch (e) {
       setError(formatError(e));
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -212,7 +223,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
           file.size > 10 * 1024 * 1024,
       )
     ) {
-      setError('仅支持PNG/JPEG/WebP，单图最多10MB');
+      setError(importsCopy.invalidImage);
       return;
     }
     if (
@@ -223,7 +234,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       ) >
         50 * 1024 * 1024
     ) {
-      setError('最多20张，合计50MB；请拆分导入');
+      setError(importsCopy.maxImages);
       return;
     }
     const next = [...images];
@@ -237,8 +248,8 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
     setError('');
   }
   async function startAI() {
-    if (!provider || !approved || !chosenMembers.length)
-      throw new Error('请确认AI配置、成员及发送授权');
+    if (!provider || !approved || !chosenMembers.length || !observedAt)
+      throw new Error(importsCopy.authorize);
     const form = new FormData();
     form.append('provider_id', provider.id);
     form.append('domain', domain);
@@ -308,7 +319,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       (item) => item.id === row.evidence.source_file_id,
     );
     if (!source) {
-      setNotice('本条来自文案说明或合并证据，请查看行内证据文字。');
+      setNotice(importsCopy.sourceExplanation);
       return;
     }
     for (const image of images) {
@@ -338,7 +349,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
     setSubmitConfirm(false);
     acceptBatch(await fetchImportBatch(batch.id));
     setNotice(
-      `提交完成：新增 ${result.inserted} 项，更新 ${result.updated} 项，未变化 ${result.skipped} 项。未勾选行和未出现的原有条目保持不变。`,
+      importsCopy.commitSummary(result.inserted, result.updated, result.skipped),
     );
     await invalidateAllHoldingDependentQueries(client);
     await client.invalidateQueries({ queryKey: ['cashflow'] });
@@ -361,24 +372,26 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="数据导入"
-        description="从截图、文案或 CSV 整理数据。先看清变化，再决定更新哪些条目。"
+        title={importsCopy.title}
+        description={importsCopy.description}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           className="flex flex-wrap gap-2"
           role="group"
-          aria-label="导入方式"
+          aria-label={importsCopy.entryMode}
         >
           {(
             [
-              ['ai', 'AI 导入更新'],
-              ['csv', 'CSV 导入'],
-              ['logs', '导入记录'],
+              ['ai', importsCopy.ai],
+              ['csv', importsCopy.csv],
+              ['logs', importsCopy.logs],
             ] as const
           ).map(([value, label]) => (
             <Button
               key={value}
+              disabled={busy}
+              aria-pressed={tab === value}
               variant={tab === value ? 'default' : 'outline'}
               onClick={() => {
                 setTab(value);
@@ -389,16 +402,14 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
             </Button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          数据领域
-          <Select
-            aria-label="数据领域"
+        <label className="flex items-center gap-2 text-sm">{importsCopy.domain}<Select
+            aria-label={importsCopy.domain}
             value={domain}
             disabled={busy || batch?.status === 'recognizing'}
             onChange={(e) => switchDomain(e.target.value)}
             options={[
-              { value: 'assets', label: '资产负债' },
-              { value: 'cashflow', label: '现金流估算' },
+              { value: 'assets', label: importsCopy.assets },
+              { value: 'cashflow', label: importsCopy.cashflowEstimate },
             ]}
           />
         </label>
@@ -406,7 +417,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       {error && (
         <p
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+          className="rounded-xl border border-negative/30 bg-negative-tint p-4 text-sm text-negative"
         >
           {error}
         </p>
@@ -414,15 +425,15 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       {notice && (
         <p
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+          className="rounded-xl border border-positive/30 bg-positive-tint p-4 text-sm text-positive"
         >
           {notice}
         </p>
       )}
       {tab === 'csv' && domain === 'assets' ? (
-        <div className="flex flex-wrap items-center justify-between gap-3" role="group" aria-label="CSV 导入模式">
+        <div className="flex flex-wrap items-center justify-between gap-3" role="group" aria-label={importsCopy.csvMode}>
           <p className="text-sm text-muted-foreground">
-            {legacyCSV ? '当前使用旧版资产负债 CSV 导入。' : '默认使用新版 CSV 预检与确认流程。'}
+            {legacyCSV ? importsCopy.legacyMode : importsCopy.currentMode}
           </p>
           <Button
             variant="outline"
@@ -430,7 +441,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
             aria-pressed={legacyCSV}
             onClick={() => setLegacyCSV(!legacyCSV)}
           >
-            {legacyCSV ? '返回新版 CSV 导入' : '使用旧版 CSV 兼容'}
+            {legacyCSV ? importsCopy.currentCsv : importsCopy.legacyOption}
           </Button>
         </div>
       ) : null}
@@ -439,15 +450,15 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       ) : tab === 'logs' ? (
         <Card>
           <CardHeader>
-            <CardTitle>最近导入记录</CardTitle>
+            <CardTitle>{importsCopy.recent}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {logs.isLoading ? (
-              <p>正在加载…</p>
+              <p>{importsCopy.loading}</p>
             ) : logs.isError ? (
               <p role="alert">{formatError(logs.error)}</p>
             ) : !logs.data?.length ? (
-              <p className="text-muted-foreground">还没有导入批次。</p>
+              <p className="text-muted-foreground">{importsCopy.noBatches}</p>
             ) : (
               logs.data.map((item) => (
                 <div
@@ -456,12 +467,12 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                 >
                   <div>
                     <p className="font-medium">
-                      {item.domain === 'assets' ? '资产负债' : '现金流'} ·{' '}
+                      {item.domain === 'assets' ? importsCopy.assets : importsCopy.cashflow} ·{' '}
                       {item.source === 'ai' ? 'AI' : item.source.toUpperCase()}{' '}
                       · {statuses[item.status] ?? item.status}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {formatUtcDateTime(item.created_at)} ·{' '}
+                      {formatUtcDateTime(item.created_at, settings.data?.timezone)} ·{' '}
                       {item.filename}
                     </p>
                   </div>
@@ -477,9 +488,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                         setTab(loaded.source === 'ai' ? 'ai' : 'csv');
                       })
                     }
-                  >
-                    查看 / 继续
-                  </Button>
+                  >{importsCopy.resume}</Button>
                 </div>
               ))
             )}
@@ -490,28 +499,29 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
           <Card>
             <CardHeader>
               <CardTitle>
-                {tab === 'ai' ? '1. 准备资料' : '1. 上传 CSV'}
+                {tab === 'ai' ? importsCopy.prepare : importsCopy.uploadCsv}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {tab === 'csv' ? (
                 <>
-                  <p className="text-sm text-muted-foreground">
-                    仅更新预检中勾选的行，未出现的旧条目不会删除。资产目标占比留空时保留原值；现金流频率填写
-                    day / week / month / year / once。
-                  </p>
+                  <p className="text-sm text-muted-foreground">{importsCopy.csvInstructions}</p>
                   <div className="flex flex-wrap items-center gap-3">
                     <Input
-                      aria-label="选择 CSV"
+                      aria-label={importsCopy.chooseCsv}
                       type="file"
                       accept=".csv,text/csv"
                       disabled={busy || batch?.status === 'recognizing'}
-                      onChange={(e) => setCSV(e.target.files?.[0] ?? null)}
+                      onChange={(e) => {
+                        setCSV(e.target.files?.[0] ?? null);
+                        setBatch(null);
+                        setSelected([]);
+                        setError('');
+                        setNotice('');
+                      }}
                       className="max-w-md"
                     />
-                    <Button variant="outline" onClick={template}>
-                      下载字段模板
-                    </Button>
+                    <Button variant="outline" onClick={template}>{importsCopy.downloadTemplate}</Button>
                     <Button
                       disabled={!csv || busy}
                       onClick={() =>
@@ -520,18 +530,14 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                         )
                       }
                     >
-                      <FileUp className="mr-2 h-4 w-4" />
-                      上传并预检
-                    </Button>
+                      <FileUp className="mr-2 h-4 w-4" />{importsCopy.preflight}</Button>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="grid gap-4 md:grid-cols-2">
-                    <label className="space-y-1 text-sm">
-                      AI 配置
-                      <Select
-                        aria-label="AI 配置"
+                    <label className="space-y-1 text-sm">{importsCopy.provider}<Select
+                        aria-label={importsCopy.provider}
                         value={provider?.id ?? ''}
                         onChange={(e) => {
                           setProviderId(e.target.value);
@@ -540,51 +546,37 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                         options={
                           providers.data?.map((item) => ({
                             value: item.id,
-                            label: `${item.name} · ${item.model === '__select_model__' ? '待选模型' : item.model}`,
+                            label: `${item.name} · ${item.model === '__select_model__' ? importsCopy.pendingModel : item.model}`,
                           })) ?? []
                         }
                       />
                     </label>
-                    <label className="space-y-1 text-sm">
-                      资料观察日期
-                      <Input
+                    <label className="space-y-1 text-sm">{importsCopy.observationDate}<Input
                         type="date"
                         value={observedAt}
                         onChange={(e) => setObservedAt(e.target.value)}
                       />
+                      {settings.isError && !observedAt && <span className="text-xs text-destructive">{importsCopy.unknownTimezone}</span>}
                     </label>
                   </div>
                   {providers.isLoading ? (
-                    <p className="text-sm text-muted-foreground">
-                      正在读取 AI 配置…
-                    </p>
+                    <p className="text-sm text-muted-foreground">{importsCopy.loadingProviders}</p>
                   ) : providers.isError ? (
-                    <p role="alert" className="text-sm text-rose-700">
-                      AI 配置加载失败：{formatError(providers.error)}
-                      ，请刷新重试。
-                    </p>
+                    <p role="alert" className="text-sm text-negative">{importsCopy.providersError}{formatError(providers.error)}{importsCopy.retryProviders}</p>
                   ) : !provider ? (
-                    <p className="text-sm">
-                      还未配置 AI 服务。
-                      <Link className="text-primary underline" to="/settings">
-                        前往设置
-                      </Link>
-                      ，添加服务并验证图片能力。
-                    </p>
+                    <p className="text-sm">{importsCopy.noProviders}<Link className="text-primary underline" to="/settings">{importsCopy.goSettings}</Link>{importsCopy.configureHelp}</p>
                   ) : (
                     <p className="text-xs text-muted-foreground break-all">
                       {provider.base_url} ·{' '}
                       {provider.image_verified
-                        ? '图片能力已验证'
-                        : '尚未验证图片，仅可发送文案'}{' '}
+                        ? importsCopy.imageVerified
+                        : importsCopy.textOnly}{' '}
                       ·{' '}
-                      <Link className="text-primary underline" to="/settings">
-                        管理 AI 配置
-                      </Link>
+                      <Link className="text-primary underline" to="/settings">{importsCopy.manageProviders}</Link>
                     </p>
                   )}
                   <fieldset className="flex flex-wrap gap-3">
-                    <legend className="mb-2 text-sm">本次资料所属成员</legend>
+                    <legend className="mb-2 text-sm">{importsCopy.memberScope}</legend>
                     {members.data?.map((member) => (
                       <label
                         key={member.id}
@@ -610,9 +602,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                   </fieldset>
                   <div className="rounded-xl border border-dashed p-4">
                     <label className="block text-sm font-medium">
-                      <ImagePlus className="mb-2 h-5 w-5" />
-                      上传截图（最多20张 / 50MB，单图10MB）
-                      <Input
+                      <ImagePlus className="mb-2 h-5 w-5" />{importsCopy.uploadImages}<Input
                         className="mt-2"
                         type="file"
                         multiple
@@ -637,7 +627,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                           >
                             <img
                               src={image.url}
-                              alt={`待识别资料 ${index + 1}`}
+                              alt={importsCopy.imageLabel(index + 1)}
                               className="h-24 w-full object-contain"
                             />
                             <p
@@ -649,7 +639,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                             <Button
                               variant="outline"
                               className="absolute right-1 top-1 h-7 w-7 p-1"
-                              aria-label={`移除 ${image.file.name}`}
+                              aria-label={importsCopy.removeImage(image.file.name)}
                               onClick={() => {
                                 URL.revokeObjectURL(image.url);
                                 urls.current.delete(image.url);
@@ -666,16 +656,14 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                       </div>
                     )}
                   </div>
-                  <label className="block space-y-1 text-sm">
-                    补充说明
-                    <textarea
+                  <label className="block space-y-1 text-sm">{importsCopy.instructions}<textarea
                       className="min-h-28 w-full rounded-lg border bg-card p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       maxLength={12000}
                       value={instructions}
                       placeholder={
                         domain === 'assets'
-                          ? '例如：这是自己的两个账户，请按当前市值更新，购买力不要计入现金。'
-                          : '例如：工资每月 20000 CNY，保险每年 6000 CNY；仅记录大项估算，不记录实际流水。'
+                          ? importsCopy.assetExample
+                          : importsCopy.cashflowExample
                       }
                       onChange={(e) => {
                         setInstructions(e.target.value);
@@ -684,19 +672,17 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                     />
                   </label>
                   {domain === 'assets' && (
-                    <label className="block max-w-md space-y-1 text-sm">
-                      整理方式
-                      <Select
+                    <label className="block max-w-md space-y-1 text-sm">{importsCopy.aggregation}<Select
                         value={aggregation}
                         onChange={(e) => setAggregation(e.target.value)}
                         options={[
                           {
                             value: 'individual',
-                            label: '按账户 / 项目提取（推荐）',
+                            label: importsCopy.perAccount,
                           },
                           {
                             value: 'category',
-                            label: '按分类汇总（需人工指定目标）',
+                            label: importsCopy.grouped,
                           },
                         ]}
                       />
@@ -708,9 +694,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                       type="checkbox"
                       checked={retain}
                       onChange={(e) => setRetain(e.target.checked)}
-                    />
-                    保留原图用于后续核对（默认不保留；可在批次中清除，迁移包不含原图）
-                  </label>
+                    />{importsCopy.retainImages}</label>
                   <div className="rounded-lg bg-secondary/50 p-3 text-sm">
                     <label className="flex items-start gap-2">
                       <input
@@ -723,12 +707,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                         onChange={(e) =>
                           setConsent(e.target.checked ? receiverKey : '')
                         }
-                      />
-                      我确认将以上图片和文案发送给{' '}
-                      {provider?.name ?? '所选服务'}
-                      ，同时发送所选成员名称、分类及条目匹配信息。不发送完整余额历史或
-                      API Key 给其他服务。AI 只生成草稿，不会自动改账。
-                    </label>
+                      />{importsCopy.consent(provider?.name ?? importsCopy.providerFallback)}</label>
                   </div>
                   <Button
                     disabled={
@@ -736,6 +715,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                       batch?.status === 'recognizing' ||
                       !provider ||
                       !approved ||
+                      !observedAt ||
                       !chosenMembers.length ||
                       (!instructions.trim() && !images.length) ||
                       (!provider.image_verified && images.length > 0)
@@ -744,9 +724,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                   >
                     {busy ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : null}
-                    生成识别草稿
-                  </Button>
+                    ) : null}{importsCopy.generateDraft}</Button>
                 </>
               )}
             </CardContent>
@@ -758,16 +736,13 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                   <CardTitle>
                     2. {statuses[batch.status] ?? batch.status}
                   </CardTitle>
-                  <span className="text-xs text-muted-foreground">
-                    版本 {batch.revision} · 批次 {batch.id.slice(0, 8)}
+                  <span className="text-xs text-muted-foreground">{importsCopy.version}{batch.revision}{importsCopy.batchId}{batch.id.slice(0, 8)}
                   </span>
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
                 {progress.isError && (
-                  <p role="alert" className="text-sm text-rose-700">
-                    状态读取失败，任务可能仍在进行；请到导入记录刷新。
-                  </p>
+                  <p role="alert" className="text-sm text-negative">{importsCopy.pollFailure}</p>
                 )}
                 {batch.status === 'recognizing' ? (
                   <div
@@ -775,9 +750,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                     className="flex flex-wrap items-center gap-3"
                   >
                     <Loader2 className="h-5 w-5 animate-spin" />
-                    <p>
-                      正在识别资料，账本未修改。可以离开本页，在导入记录中继续。
-                    </p>
+                    <p>{importsCopy.recognitionPending}</p>
                     <Button
                       variant="outline"
                       disabled={busy}
@@ -786,27 +759,21 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                           await cancelRecognition(batch.id);
                           acceptBatch(await fetchImportBatch(batch.id));
                           setNotice(
-                            '任务已取消，不会写入账本。已发出的网络请求可能仍需等待超时后释放识别通道。',
+                            importsCopy.cancelFeedback,
                           );
                         })
                       }
-                    >
-                      取消任务
-                    </Button>
+                    >{importsCopy.cancelJob}</Button>
                   </div>
                 ) : (
                   <>
                     {batch.error && (
-                      <p role="alert" className="text-sm text-rose-700">
-                        {batch.error}。可重新上传资料重试。
-                      </p>
+                      <p role="alert" className="text-sm text-negative">
+                        {batch.error}{importsCopy.retryUpload}</p>
                     )}
                     {batch.status === 'draft' && (
                       <>
-                        <p className="text-sm">
-                          已提取 {batch.records.length}{' '}
-                          条候选记录，尚未写入账本。
-                        </p>
+                        <p className="text-sm">{importsCopy.extracted(batch.records.length)}</p>
                         <Button
                           disabled={busy}
                           onClick={() =>
@@ -814,16 +781,12 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                               acceptBatch(await previewBatch(batch.id)),
                             )
                           }
-                        >
-                          生成更新预检
-                        </Button>
+                        >{importsCopy.previewChanges}</Button>
                       </>
                     )}
                     {batch.preview && (
                       <>
-                        <p className="text-sm text-muted-foreground">
-                          只提交勾选行；原有条目没有出现在本次资料中时保持不变。待确认或错误行必须更正后再预检。金额显示原币，跨币种变化不推断差额。
-                        </p>
+                        <p className="text-sm text-muted-foreground">{importsCopy.previewHelp}</p>
                         <div className="flex flex-wrap items-center gap-2">
                           {Object.entries(actions).map(([action, label]) => (
                             <span
@@ -840,7 +803,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                         </div>
                         <div className="flex flex-wrap items-center gap-3">
                           <Select
-                            aria-label="预检状态筛选"
+                            aria-label={importsCopy.actionFilter}
                             className="max-w-40"
                             value={filter}
                             onChange={(e) => {
@@ -848,7 +811,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                               setPage(0);
                             }}
                             options={[
-                              { value: 'all', label: '全部记录' },
+                              { value: 'all', label: importsCopy.allRecords },
                               ...Object.entries(actions).map(
                                 ([value, label]) => ({ value, label }),
                               ),
@@ -862,18 +825,13 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                 rows.filter(valid).map((row) => row.index),
                               )
                             }
-                          >
-                            勾选全部有效行
-                          </Button>
+                          >{importsCopy.selectValid}</Button>
                           <Button
                             variant="outline"
                             disabled={busy}
                             onClick={() => setSelected([])}
-                          >
-                            清空选择
-                          </Button>
-                          <span className="text-sm">
-                            已选 {selected.length} / {rows.length}
+                          >{importsCopy.clearSelection}</Button>
+                          <span className="text-sm">{importsCopy.selected}{selected.length} / {rows.length}
                           </span>
                         </div>
                         <div className="overflow-x-auto rounded-lg border">
@@ -881,11 +839,11 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                             <thead className="border-b bg-secondary/45">
                               <tr>
                                 {[
-                                  '选择',
-                                  '项目 / 状态',
-                                  '原值 → 新值',
-                                  '匹配与来源',
-                                  '操作',
+                                  importsCopy.pick,
+                                  importsCopy.itemStatus,
+                                  importsCopy.beforeAfter,
+                                  importsCopy.matchSource,
+                                  importsCopy.actions,
                                 ].map((label) => (
                                   <th className="p-3 font-medium" key={label}>
                                     {label}
@@ -903,7 +861,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                   >
                                     <td className="p-3">
                                       <input
-                                        aria-label={`选择第 ${row.index + 1} 行 ${row.name}`}
+                                        aria-label={importsCopy.rowLabel(row.index + 1, row.name)}
                                         type="checkbox"
                                         disabled={!valid(row) || busy}
                                         checked={selected.includes(row.index)}
@@ -921,15 +879,15 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                     </td>
                                     <td className="max-w-56 p-3">
                                       <p className="break-words font-medium">
-                                        {row.name || '未命名'}
+                                        {row.name || importsCopy.unnamed}
                                       </p>
                                       <p
                                         className={
                                           row.action === 'error'
-                                            ? 'text-rose-700'
+                                            ? 'text-negative'
                                             : row.action ===
                                                 'needs_confirmation'
-                                              ? 'text-amber-800'
+                                              ? 'text-warning'
                                               : 'text-muted-foreground'
                                         }
                                       >
@@ -947,11 +905,10 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                         →{' '}
                                         {row.after
                                           ? `${text(row.after.amount_original)} ${text(row.after.currency)}`
-                                          : '待更正'}
+                                          : importsCopy.revise}
                                       </p>
                                       {row.difference != null && (
-                                        <p className="text-xs text-muted-foreground">
-                                          差额 {row.difference}
+                                        <p className="text-xs text-muted-foreground">{importsCopy.difference}{row.difference}
                                         </p>
                                       )}
                                       {domain === 'cashflow' && row.after && (
@@ -964,21 +921,17 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                       )}
                                     </td>
                                     <td className="max-w-72 p-3">
-                                      <p className="text-xs text-rose-700">
+                                      <p className="text-xs text-negative">
                                         {row.error}
                                       </p>
                                       <details>
-                                        <summary className="cursor-pointer text-xs text-muted-foreground">
-                                          证据 / 匹配依据
-                                        </summary>
+                                        <summary className="cursor-pointer text-xs text-muted-foreground">{importsCopy.evidence}</summary>
                                         <p className="mt-2 whitespace-pre-wrap break-words text-xs">
                                           {text(row.evidence.evidence_text) ||
-                                            'CSV 按已确认 ID 或成员、名称、分类、币种精确匹配。'}
+                                            importsCopy.matchingRule}
                                         </p>
                                         {!!row.evidence.assumptions && (
-                                          <p className="mt-2 text-xs">
-                                            需核对：
-                                            {text(row.evidence.assumptions)}
+                                          <p className="mt-2 text-xs">{importsCopy.needsReview}{text(row.evidence.assumptions)}
                                           </p>
                                         )}
                                         {row.candidates.map((candidate) => (
@@ -998,9 +951,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                             onClick={() =>
                                               run(() => showSource(row))
                                             }
-                                          >
-                                            查看来源图片
-                                          </Button>
+                                          >{importsCopy.sourceImage}</Button>
                                         )}
                                       </details>
                                     </td>
@@ -1015,7 +966,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                             index: row.index,
                                             record: {
                                               ...batch.records[row.index],
-                                              ...(row.after ?? {}),
+                                              ...row.after,
                                               // Editing an amount must not implicitly accept an AI-guessed ID.
                                               existing_id:
                                                 row.entity_id ?? null,
@@ -1042,9 +993,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                           })
                                         }
                                       >
-                                        <Pencil className="mr-1 h-3 w-3" />
-                                        更正
-                                      </Button>
+                                        <Pencil className="mr-1 h-3 w-3" />{importsCopy.correct}</Button>
                                     </td>
                                   </tr>
                                 ))}
@@ -1052,26 +1001,18 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                           </table>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <p className="text-xs text-muted-foreground">
-                            第 {shown.length ? page + 1 : 0} /{' '}
-                            {Math.ceil(shown.length / 50)} 页，共 {shown.length}{' '}
-                            行
-                          </p>
+                          <p className="text-xs text-muted-foreground">{importsCopy.pageSummary(shown.length ? page + 1 : 0, Math.ceil(shown.length / 50), shown.length)}</p>
                           <div className="flex gap-2">
                             <Button
                               variant="outline"
                               disabled={page === 0}
                               onClick={() => setPage(page - 1)}
-                            >
-                              上一页
-                            </Button>
+                            >{importsCopy.previous}</Button>
                             <Button
                               variant="outline"
                               disabled={(page + 1) * 50 >= shown.length}
                               onClick={() => setPage(page + 1)}
-                            >
-                              下一页
-                            </Button>
+                            >{importsCopy.next}</Button>
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-3">
@@ -1081,9 +1022,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                             onClick={() =>
                               run(() => downloadSelectedCSV(batch, selected))
                             }
-                          >
-                            导出已选 CSV
-                          </Button>
+                          >{importsCopy.exportCsv}</Button>
                           {batch.status !== 'committed' && (
                             <>
                               <Button
@@ -1094,15 +1033,11 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                     acceptBatch(await previewBatch(batch.id)),
                                   )
                                 }
-                              >
-                                重新预检
-                              </Button>
+                              >{importsCopy.previewAgain}</Button>
                               <Button
                                 disabled={busy || !selected.length}
                                 onClick={() => setSubmitConfirm(true)}
-                              >
-                                确认更新 {selected.length} 行
-                              </Button>
+                              >{importsCopy.confirmUpdate(selected.length)}</Button>
                             </>
                           )}
                         </div>
@@ -1110,32 +1045,27 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                     )}
                     {batch.status === 'committed' && (
                       <div className="space-y-3">
-                        <p className="font-medium">
-                          已提交：新增 {text(batch.result?.inserted)} 项，更新{' '}
-                          {text(batch.result?.updated)} 项。
-                        </p>
+                        <p className="font-medium">{importsCopy.committedSummary(text(batch.result?.inserted), text(batch.result?.updated))}</p>
                         <details>
-                          <summary className="cursor-pointer text-sm">
-                            查看逐行变更审计
-                          </summary>
+                          <summary className="cursor-pointer text-sm">{importsCopy.audit}</summary>
                           {audit.data?.map((change) => (
                             <p key={change.entity_id} className="mt-2 text-sm">
                               #{change.entity_id} {text(change.after.name)}：
-                              {text(change.before?.amount_original) || '新增'}{' '}
+                              {text(change.before?.amount_original) || importsCopy.insert}{' '}
                               {text(change.before?.currency)} →{' '}
                               {text(change.after.amount_original)}{' '}
                               {text(change.after.currency)}
                             </p>
                           ))}
                           {audit.isError && (
-                            <p role="alert">审计加载失败，请重试。</p>
+                            <p role="alert">{importsCopy.auditFailed}</p>
                           )}
                         </details>
                       </div>
                     )}
                     {!!batch.result?.usage && (
                       <details className="text-xs text-muted-foreground">
-                        <summary className="cursor-pointer">模型与用量</summary>
+                        <summary className="cursor-pointer">{importsCopy.modelUsage}</summary>
                         <p>
                           {text(batch.result.provider)} ·{' '}
                           {text(batch.result.model)}
@@ -1152,19 +1082,17 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                         onClick={() => {
                           if (
                             window.confirm(
-                              '清除本批次保留的原图？提取草稿和变更审计仍会保留。',
+                              importsCopy.eraseImages,
                             )
                           )
                             void run(async () => {
                               await clearSourceImages(batch.id);
                               setNotice(
-                                '服务器保留的原图已清除。当前页面临时预览关闭后释放。',
+                                importsCopy.erasedImages,
                               );
                             });
                         }}
-                      >
-                        清除保留原图
-                      </Button>
+                      >{importsCopy.clearImages}</Button>
                     )}
                   </>
                 )}
@@ -1176,29 +1104,23 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       <Dialog
         open={!!editing}
         side="right"
-        title="更正导入候选"
-        description="显式选择目标或新增，核对金额、币种与来源后重新预检。"
+        title={importsCopy.editRecord}
+        description={importsCopy.editDescription}
         onClose={closeEditor}
         footer={
           <>
-            <Button variant="outline" onClick={closeEditor}>
-              取消
-            </Button>
-            <Button disabled={busy} onClick={() => run(saveEdit)}>
-              保存并重新预检
-            </Button>
+            <Button variant="outline" onClick={closeEditor}>{importsCopy.cancel}</Button>
+            <Button disabled={busy} onClick={() => run(saveEdit)}>{importsCopy.saveReview}</Button>
           </>
         }
       >
         <div className="space-y-4">
           {error && (
-            <p role="alert" className="text-sm text-rose-700">
+            <p role="alert" className="text-sm text-negative">
               {error}
             </p>
           )}
-          <label className="block space-y-1 text-sm">
-            匹配目标
-            <Select
+          <label className="block space-y-1 text-sm">{importsCopy.target}<Select
               value={
                 record.force_insert
                   ? 'new'
@@ -1208,8 +1130,8 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               }
               onChange={(e) => chooseTarget(e.target.value)}
               options={[
-                { value: '', label: '按名称、成员、分类、币种匹配' },
-                { value: 'new', label: '明确作为新增' },
+                { value: '', label: importsCopy.matchAutomatically },
+                { value: 'new', label: importsCopy.newRecord },
                 ...targets.map((item) => ({
                   value: item.id,
                   label: `#${item.id} ${item.name} · ${item.currency}`,
@@ -1217,20 +1139,16 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               ]}
             />
           </label>
-          <label className="block space-y-1 text-sm">
-            名称
-            <Input
+          <label className="block space-y-1 text-sm">{importsCopy.name}<Input
               value={text(record.name)}
               onChange={(e) => patchRecord('name', e.target.value)}
             />
           </label>
-          <label className="block space-y-1 text-sm">
-            成员
-            <Select
+          <label className="block space-y-1 text-sm">{importsCopy.member}<Select
               value={text(record.member_id)}
               onChange={(e) => patchRecord('member_id', Number(e.target.value))}
               options={[
-                { value: '', label: '请选择成员' },
+                { value: '', label: importsCopy.chooseMember },
                 ...(members.data?.map((member) => ({
                   value: member.id,
                   label: member.name,
@@ -1239,7 +1157,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
             />
           </label>
           <label className="block space-y-1 text-sm">
-            {domain === 'assets' ? '类型' : '方向'}
+            {domain === 'assets' ? importsCopy.kind : importsCopy.direction}
             <Select
               value={text(domain === 'assets' ? record.type : record.direction)}
               onChange={(e) =>
@@ -1251,19 +1169,17 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               options={
                 domain === 'assets'
                   ? [
-                      { value: 'asset', label: '资产' },
-                      { value: 'liability', label: '负债' },
+                      { value: 'asset', label: importsCopy.asset },
+                      { value: 'liability', label: importsCopy.liability },
                     ]
                   : [
-                      { value: 'income', label: '收入' },
-                      { value: 'expense', label: '支出' },
+                      { value: 'income', label: importsCopy.income },
+                      { value: 'expense', label: importsCopy.expense },
                     ]
               }
             />
           </label>
-          <label className="block space-y-1 text-sm">
-            分类
-            <Select
+          <label className="block space-y-1 text-sm">{importsCopy.category}<Select
               value={text(
                 domain === 'assets'
                   ? record.category_l3_id
@@ -1276,7 +1192,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                 )
               }
               options={[
-                { value: '', label: '请选择分类' },
+                { value: '', label: importsCopy.chooseCategory },
                 ...(domain === 'assets'
                   ? (assetCategories.data ?? [])
                       .filter((item) => item.type === record.type)
@@ -1288,17 +1204,13 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
             />
           </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="space-y-1 text-sm">
-              原币金额
-              <Input
+            <label className="space-y-1 text-sm">{importsCopy.originalAmount}<Input
                 inputMode="decimal"
                 value={text(record.amount_original)}
                 onChange={(e) => patchRecord('amount_original', e.target.value)}
               />
             </label>
-            <label className="space-y-1 text-sm">
-              币种
-              <Input
+            <label className="space-y-1 text-sm">{importsCopy.currency}<Input
                 value={text(record.currency)}
                 maxLength={10}
                 onChange={(e) =>
@@ -1308,9 +1220,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
             </label>
           </div>
           {domain === 'assets' ? (
-            <label className="block space-y-1 text-sm">
-              目标占比 (%)
-              <Input
+            <label className="block space-y-1 text-sm">{importsCopy.targetPercent}<Input
                 inputMode="decimal"
                 value={text(record.target_ratio)}
                 onChange={(e) => patchRecord('target_ratio', e.target.value)}
@@ -1319,26 +1229,22 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <label className="space-y-1 text-sm">
-                  频率
-                  <Select
+                <label className="space-y-1 text-sm">{importsCopy.frequency}<Select
                     value={text(record.frequency_unit)}
                     onChange={(e) =>
                       patchRecord('frequency_unit', e.target.value)
                     }
                     options={[
-                      { value: '', label: '请确认频率' },
-                      { value: 'day', label: '天' },
-                      { value: 'week', label: '周' },
-                      { value: 'month', label: '月' },
-                      { value: 'year', label: '年' },
-                      { value: 'once', label: '单次（不均摊）' },
+                      { value: '', label: importsCopy.confirmFrequency },
+                      { value: 'day', label: importsCopy.day },
+                      { value: 'week', label: importsCopy.week },
+                      { value: 'month', label: importsCopy.month },
+                      { value: 'year', label: importsCopy.year },
+                      { value: 'once', label: importsCopy.once },
                     ]}
                   />
                 </label>
-                <label className="space-y-1 text-sm">
-                  每几个单位
-                  <Input
+                <label className="space-y-1 text-sm">{importsCopy.interval}<Input
                     type="number"
                     min={1}
                     value={text(record.interval) || '1'}
@@ -1349,9 +1255,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                 </label>
               </div>
               {record.frequency_unit === 'once' && (
-                <label className="block space-y-1 text-sm">
-                  单次日期
-                  <Input
+                <label className="block space-y-1 text-sm">{importsCopy.onceDate}<Input
                     type="date"
                     value={text(record.one_off_date)}
                     onChange={(e) =>
@@ -1361,9 +1265,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                 </label>
               )}
               <div className="grid grid-cols-2 gap-3">
-                <label className="space-y-1 text-sm">
-                  可选生效日
-                  <Input
+                <label className="space-y-1 text-sm">{importsCopy.effectiveFrom}<Input
                     type="date"
                     value={text(record.effective_from)}
                     onChange={(e) =>
@@ -1371,9 +1273,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                     }
                   />
                 </label>
-                <label className="space-y-1 text-sm">
-                  可选结束日
-                  <Input
+                <label className="space-y-1 text-sm">{importsCopy.effectiveTo}<Input
                     type="date"
                     value={text(record.effective_to)}
                     onChange={(e) =>
@@ -1382,22 +1282,18 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                   />
                 </label>
               </div>
-              <label className="block space-y-1 text-sm">
-                备注
-                <Input
+              <label className="block space-y-1 text-sm">{importsCopy.note}<Input
                   value={text(record.note)}
                   onChange={(e) => patchRecord('note', e.target.value)}
                 />
               </label>
-              <label className="block space-y-1 text-sm">
-                状态
-                <Select
+              <label className="block space-y-1 text-sm">{importsCopy.status}<Select
                   value={text(record.status) || 'active'}
                   onChange={(e) => patchRecord('status', e.target.value)}
                   options={[
-                    { value: 'active', label: '启用' },
-                    { value: 'paused', label: '暂停' },
-                    { value: 'ended', label: '已结束' },
+                    { value: 'active', label: importsCopy.active },
+                    { value: 'paused', label: importsCopy.paused },
+                    { value: 'ended', label: importsCopy.ended },
                   ]}
                 />
               </label>
@@ -1411,9 +1307,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               onChange={(e) =>
                 patchRecord('currency_change_confirmed', e.target.checked)
               }
-            />
-            若目标币种发生变化，我确认本次金额为新币种原值（不自动换算）。
-          </label>
+            />{importsCopy.confirmCurrency}</label>
           <label className="flex items-start gap-2 text-sm">
             <input
               className="mt-1"
@@ -1422,9 +1316,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               onChange={(e) =>
                 patchRecord('evidence_confirmed', e.target.checked)
               }
-            />
-            已核对来源口径、观察日期和重复信息。
-          </label>
+            />{importsCopy.confirmEvidence}</label>
           <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
             {text(record.evidence_text)} {text(record.assumptions)}
           </p>
@@ -1432,39 +1324,35 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       </Dialog>
       <Dialog
         open={!!sourceURL}
-        title={sourceTitle || '来源图片'}
+        title={sourceTitle || importsCopy.source}
         onClose={closeSource}
       >
         <img
           src={sourceURL}
-          alt="导入来源证据"
+          alt={importsCopy.evidenceImage}
           className="w-full object-contain"
         />
       </Dialog>
       <Dialog
         open={submitConfirm}
-        title="确认更新账本"
-        description={`本次仅提交已选 ${selected.length} 行；全部选中行在同一事务内更新，任意冲突都会回滚。未出现或未勾选条目保持不变。`}
+        title={importsCopy.commitTitle}
+        description={importsCopy.commitDescription(selected.length)}
         onClose={closeConfirm}
         footer={
           <>
-            <Button variant="outline" onClick={closeConfirm}>
-              继续核对
-            </Button>
+            <Button variant="outline" onClick={closeConfirm}>{importsCopy.review}</Button>
             <Button disabled={busy} onClick={() => run(submit)}>
-              {busy ? '正在提交…' : '确认提交'}
+              {busy ? importsCopy.submitting : importsCopy.commit}
             </Button>
           </>
         }
       >
         {error && (
-          <p role="alert" className="mb-3 text-sm text-rose-700">
+          <p role="alert" className="mb-3 text-sm text-negative">
             {error}
           </p>
         )}
-        <p className="text-sm">
-          请确认币种、金额与匹配目标均正确。此操作不会把现金流估算自动计入资产余额。
-        </p>
+        <p className="text-sm">{importsCopy.commitHelp}</p>
       </Dialog>
     </div>
   );

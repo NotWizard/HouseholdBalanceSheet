@@ -1,16 +1,16 @@
-import { type ReactNode, Suspense, lazy, useMemo } from 'react';
+import { analysisCopy } from '../content/analytics.ts';
+import { type ReactNode, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Banknote, Globe, Info, Receipt, Scale, Wallet } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import { Badge } from '../components/ui/badge';
-import { Button } from '../components/ui/button';
+import { buttonVariants } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Skeleton } from '../components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { PageHeader } from '../components/layout/PageHeader';
 import { cn } from '../lib/cn';
-import { CASHFLOW_COLORS, FINANCIAL_COLORS } from '../lib/financialColors';
 import { queryKeys } from '../services/holdingRelatedQueries';
 import { fetchRebalance, fetchTrend } from '../services/analytics';
 import { fetchHoldings } from '../services/holdings';
@@ -18,7 +18,7 @@ import { fetchSettings } from '../services/settings';
 import { fetchCashflowAnalytics } from '../services/cashflows';
 import { formatCurrency, formatPercent } from '../utils/format';
 
-const TrendChart = lazy(() => import('../components/charts/TrendChart').then((module) => ({ default: module.TrendChart })));
+import { TrendView } from '../components/charts/ChartViews';
 
 function calcChangePct(current: number, previous: number | null): number | null {
   if (previous == null || previous === 0) {
@@ -42,15 +42,14 @@ function isNetworkError(error: unknown): boolean {
 }
 
 function friendlyError(error: unknown): string {
-  if (isNetworkError(error)) return '正在连接本地服务，请稍候…';
+  if (isNetworkError(error)) return analysisCopy.connecting;
   if (error instanceof Error) return error.message;
-  return '请求失败';
+  return analysisCopy.requestFailed;
 }
 
 const OVERVIEW_QUERY_OPTIONS = { retry: 3, retryDelay: 1000 } as const;
 
 export function OverviewPage() {
-  const navigate = useNavigate();
   const trendQuery = useQuery({ queryKey: queryKeys.trend.scope('overview'), queryFn: () => fetchTrend(90), ...OVERVIEW_QUERY_OPTIONS });
   const holdingsQuery = useQuery({
     queryKey: queryKeys.holdings.all(),
@@ -67,8 +66,8 @@ export function OverviewPage() {
   });
   const cashflow = cashflowQuery.data;
   const cashflowCaption = cashflowQuery.isError
-    ? cashflow ? '刷新失败，显示最近一次估算' : '估算加载失败，请进入现金流页面重试'
-    : '预计月均 · 大项估算';
+    ? cashflow ? analysisCopy.staleEstimate : analysisCopy.failedEstimate
+    : analysisCopy.monthlyEstimate;
   const baseCurrency = settingsQuery.data?.base_currency ?? 'CNY';
 
   const queries = [trendQuery, holdingsQuery, settingsQuery, rebalanceQuery];
@@ -134,36 +133,35 @@ export function OverviewPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="OVERVIEW"
-        title="资产负债总览"
-        description="一眼看清净资产、总资产、总负债的关键指标与近期趋势，发现异常即时跟进。"
+        title={analysisCopy.overviewPage}
+        description={analysisCopy.overviewDescription}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">基准币 {baseCurrencyBadge}</Badge>
-            <Badge variant="outline">汇率源 {fxProviderBadge}</Badge>
+            <Badge variant="outline">{analysisCopy.base}{baseCurrencyBadge}</Badge>
+            <Badge variant="outline">{analysisCopy.fxSource}{fxProviderBadge}</Badge>
           </div>
         }
       />
 
       {allNetworkError && !anyLoading ? (
-        <Card className="border-amber-200 bg-amber-50/50">
-          <CardContent className="flex items-start gap-2 p-4 text-sm text-amber-700">
+        <Card className="border-warning/30 bg-warning-tint/50">
+          <CardContent className="flex items-start gap-2 p-4 text-sm text-warning">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>正在连接本地服务，请稍候…如持续无法连接，请尝试重启应用。</p>
+            <p>{analysisCopy.connectionRecovery}</p>
           </CardContent>
         </Card>
       ) : anyRealError && !anySuccess ? (
-        <Card className="border-rose-200 bg-rose-50/50">
-          <CardContent className="flex items-start gap-2 p-4 text-sm text-rose-700">
+        <Card className="border-negative/30 bg-negative-tint/50">
+          <CardContent className="flex items-start gap-2 p-4 text-sm text-negative">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <p className="font-medium">部分数据加载失败，请稍后刷新重试。</p>
+            <p className="font-medium">{analysisCopy.partialFailure}</p>
           </CardContent>
         </Card>
       ) : anyCachedError ? (
-        <Card className="border-amber-200 bg-amber-50/50">
-          <CardContent className="flex items-start gap-2 p-4 text-sm text-amber-700">
+        <Card className="border-warning/30 bg-warning-tint/50">
+          <CardContent className="flex items-start gap-2 p-4 text-sm text-warning">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>部分数据刷新失败，当前展示最近一次成功结果。</p>
+            <p>{analysisCopy.cachedFailure}</p>
           </CardContent>
         </Card>
       ) : null}
@@ -171,14 +169,14 @@ export function OverviewPage() {
       {summaryUnavailable && !anyLoading ? (
         <Card className="border-border bg-muted/30">
           <CardContent className="p-4 text-center text-sm text-muted-foreground">
-            暂无总览数据，录入资产负债后即可查看。
+            {analysisCopy.noSummary}
           </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <MetricCard
-            title="净资产"
-            color={FINANCIAL_COLORS.netAsset}
+            title={analysisCopy.net}
+            color="hsl(var(--positive))"
             value={formatCurrency(latest.netAsset, baseCurrency)}
             delta={formatDelta(latest.netAssetDelta)}
             positive={(latest.netAssetDelta ?? 0) >= 0}
@@ -186,8 +184,8 @@ export function OverviewPage() {
             loading={summaryLoading}
           />
           <MetricCard
-            title="总资产"
-            color={FINANCIAL_COLORS.asset}
+            title={analysisCopy.asset}
+            color="hsl(var(--primary))"
             value={formatCurrency(latest.totalAsset, baseCurrency)}
             delta={formatDelta(latest.totalAssetDelta)}
             positive={(latest.totalAssetDelta ?? 0) >= 0}
@@ -195,8 +193,8 @@ export function OverviewPage() {
             loading={summaryLoading}
           />
           <MetricCard
-            title="总负债"
-            color={FINANCIAL_COLORS.liability}
+            title={analysisCopy.debt}
+            color="hsl(var(--negative))"
             value={formatCurrency(latest.totalLiability, baseCurrency)}
             delta={formatDelta(latest.totalLiabilityDelta)}
             positive={(latest.totalLiabilityDelta ?? 0) <= 0}
@@ -204,9 +202,9 @@ export function OverviewPage() {
             loading={summaryLoading}
           />
           <MetricCard
-            title="基准币"
+            title={analysisCopy.base}
             value={settingsQuery.data?.base_currency ?? '--'}
-            caption={settingsQuery.data ? `汇率源 ${settingsQuery.data.fx_provider}` : '读取设置中'}
+            caption={settingsQuery.data ? analysisCopy.provider(settingsQuery.data.fx_provider) : analysisCopy.settingLoading}
             icon={<Globe className="h-4 w-4" />}
             loading={settingsQuery.isLoading}
           />
@@ -215,60 +213,53 @@ export function OverviewPage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <MetricCard
-          title="预计收入"
+          title={analysisCopy.incomeEstimate}
           value={cashflow ? formatCurrency(Number(cashflow.income), cashflow.base_currency) : '—'}
-          color={CASHFLOW_COLORS.income}
+          color="hsl(var(--primary))"
           caption={cashflowCaption}
           icon={<Banknote className="h-4 w-4" />}
           loading={cashflowQuery.isPending}
         />
         <MetricCard
-          title="预计支出"
+          title={analysisCopy.expenseEstimate}
           value={cashflow ? formatCurrency(Number(cashflow.expense), cashflow.base_currency) : '—'}
-          color={CASHFLOW_COLORS.expense}
+          color="hsl(var(--negative))"
           caption={cashflowCaption}
           icon={<Receipt className="h-4 w-4" />}
           loading={cashflowQuery.isPending}
         />
         <MetricCard
-          title="预计结余"
+          title={analysisCopy.surplusEstimate}
           value={cashflow ? formatCurrency(Number(cashflow.balance), cashflow.base_currency) : '—'}
-          color={cashflow && Number(cashflow.balance) < 0 ? CASHFLOW_COLORS.deficit : CASHFLOW_COLORS.surplus}
+          color={cashflow && Number(cashflow.balance) < 0 ? 'hsl(var(--negative))' : 'hsl(var(--positive))'}
           caption={cashflowCaption}
           icon={<Scale className="h-4 w-4" />}
           loading={cashflowQuery.isPending}
         />
       </div>
       {cashflow?.unconverted.length ? (
-        <p className="text-sm text-amber-700">{cashflow.unconverted.length} 项收支缺少汇率，暂未计入估算。请前往现金流页面补齐。</p>
+        <p className="text-sm text-warning">{cashflow.unconverted.length}{analysisCopy.missingRatesSummary}</p>
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader className="pb-1">
-            <CardTitle className="text-sm">资产总览趋势</CardTitle>
+            <CardTitle className="text-sm">{analysisCopy.totalTrend}</CardTitle>
             <p className="text-xs text-muted-foreground">
               {trendQuery.data?.net_asset.some((value) => value < 0)
-                ? '本区间存在负净资产，按实际金额分别展示三条趋势。'
-                : '净资产与负债堆积组成总资产，蓝线表示总资产合计。'}
+                ? analysisCopy.noStack
+                : analysisCopy.stack}
             </p>
           </CardHeader>
           <CardContent>
             {trendQuery.isError && !isNetworkError(trendQuery.error) ? (
-              <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-4 text-sm text-rose-700">
-                <p className="font-medium">趋势数据加载失败</p>
-                <p className="mt-1 text-xs text-rose-700/90">{friendlyError(trendQuery.error)}</p>
+              <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-4 text-sm text-negative">
+                <p className="font-medium">{analysisCopy.trendError}</p>
+                <p className="mt-1 text-xs text-negative">{friendlyError(trendQuery.error)}</p>
               </div>
             ) : null}
             {trendUnavailable ? null : trendQuery.data ? (
-              <Suspense fallback={<Skeleton className="h-[360px] w-full" />}>
-                <TrendChart
-                  dates={trendQuery.data.dates}
-                  totalAsset={trendQuery.data.total_asset}
-                  totalLiability={trendQuery.data.total_liability}
-                  netAsset={trendQuery.data.net_asset}
-                />
-              </Suspense>
+              trendQuery.data.dates.length > 0 ? <TrendView data={trendQuery.data} unit={settingsQuery.data?.base_currency ?? analysisCopy.base} /> : <p className="text-sm text-muted-foreground">{analysisCopy.noTrend}</p>
             ) : (
               <Skeleton className="h-[360px] w-full" />
             )}
@@ -277,27 +268,27 @@ export function OverviewPage() {
 
         <Card>
           <CardHeader className="pb-1">
-            <CardTitle className="text-sm">Top Assets</CardTitle>
+            <CardTitle className="text-sm">{analysisCopy.highestAssets}</CardTitle>
           </CardHeader>
           <CardContent>
             {holdingsQuery.isError && !isNetworkError(holdingsQuery.error) ? (
-              <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50/70 p-4 text-sm text-rose-700">
-                <p className="font-medium">资产数据加载失败</p>
-                <p className="mt-1 text-xs text-rose-700/90">{friendlyError(holdingsQuery.error)}</p>
+              <div className="mb-3 rounded-lg border border-negative/30 bg-negative-tint/70 p-4 text-sm text-negative">
+                <p className="font-medium">{analysisCopy.holdingsError}</p>
+                <p className="mt-1 text-xs text-negative">{friendlyError(holdingsQuery.error)}</p>
               </div>
             ) : null}
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>资产</TableHead>
-                  <TableHead className="text-right">折算金额</TableHead>
+                  <TableHead>{analysisCopy.assetType}</TableHead>
+                  <TableHead className="text-right">{analysisCopy.baseAmount}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {holdingsUnavailable ? (
+                {holdingsUnavailable || holdingsQuery.isPending ? (
                   <TableRow>
                     <TableCell colSpan={2} className="text-center text-muted-foreground">
-                      暂无数据
+                      {holdingsQuery.isPending ? analysisCopy.holdingsLoading : analysisCopy.readFailed}
                     </TableCell>
                   </TableRow>
                 ) : topAssets.length > 0 ? (
@@ -312,9 +303,7 @@ export function OverviewPage() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={2} className="text-center text-muted-foreground">
-                      暂无数据
-                    </TableCell>
+                    <TableCell colSpan={2} className="text-center text-muted-foreground">{analysisCopy.noData}</TableCell>
                   </TableRow>
                 )}
               </TableBody>
@@ -325,49 +314,45 @@ export function OverviewPage() {
 
       <Card>
         <CardHeader className="pb-1">
-          <CardTitle className="text-sm">再平衡预警</CardTitle>
+          <CardTitle className="text-sm">{analysisCopy.rebalanceWarning}</CardTitle>
           {rebalanceQuery.data ? (
-            <p className="text-xs text-muted-foreground">
-              参与再平衡资产 {formatCurrency(rebalanceQuery.data.participating_amount, baseCurrency)}
-              {' · '}
-              已排除 {rebalanceQuery.data.excluded_count} 项 {formatCurrency(rebalanceQuery.data.excluded_amount, baseCurrency)}
+            <p className="text-xs text-muted-foreground">{analysisCopy.participating}{formatCurrency(rebalanceQuery.data.participating_amount, baseCurrency)}
+              {' · '}{analysisCopy.excluded}{rebalanceQuery.data.excluded_count}{analysisCopy.itemUnit}{formatCurrency(rebalanceQuery.data.excluded_amount, baseCurrency)}
             </p>
           ) : null}
         </CardHeader>
         <CardContent>
           {rebalanceQuery.isError && !isNetworkError(rebalanceQuery.error) ? (
-            <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-4 text-sm text-rose-700">
-              <p className="font-medium">再平衡数据加载失败</p>
-              <p className="mt-1 text-xs text-rose-700/90">{friendlyError(rebalanceQuery.error)}</p>
+            <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-4 text-sm text-negative">
+              <p className="font-medium">{analysisCopy.rebalanceError}</p>
+              <p className="mt-1 text-xs text-negative">{friendlyError(rebalanceQuery.error)}</p>
             </div>
           ) : null}
-          {rebalanceUnavailable ? null : !rebalanceQuery.data?.valid ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
+          {rebalanceUnavailable ? null : rebalanceQuery.isPending ? <Skeleton className="h-24 w-full" /> : !rebalanceQuery.data?.valid ? (
+            <div className="rounded-xl border border-warning/30 bg-warning-tint/70 p-4 text-sm text-warning">
               <p className="font-medium">
                 {rebalanceQuery.data?.reason === 'invalid_target_total'
-                  ? '目标占比尚未配平'
+                  ? analysisCopy.targetMismatch
                   : rebalanceQuery.data?.reason === 'zero_participating_amount'
-                    ? '参与再平衡的资产金额为零'
-                    : '尚未配置参与再平衡的资产'}
+                    ? analysisCopy.zeroPool
+                    : analysisCopy.noParticipating}
               </p>
               {rebalanceQuery.data?.reason === 'invalid_target_total' ? (
-                <div className="mt-1 space-y-1 text-xs text-amber-800">
+                <div className="mt-1 space-y-1 text-xs text-warning">
                   {rebalanceQuery.data.allocations.filter((allocation) => !allocation.valid).map((allocation) => (
                     <p key={allocation.member_id ?? 'family'}>
-                      {allocation.member_name}：目标占比合计 {formatPercent(allocation.target_ratio_total)}，
-                      {allocation.target_ratio_gap > 0 ? '尚缺' : '超出'} {formatPercent(Math.abs(allocation.target_ratio_gap))}。
+                      {allocation.member_name}{analysisCopy.targetTotal}{formatPercent(allocation.target_ratio_total)}，
+                      {allocation.target_ratio_gap > 0 ? analysisCopy.shortBy : analysisCopy.overBy} {formatPercent(Math.abs(allocation.target_ratio_gap))}。
                     </p>
                   ))}
-                  <p>请修正为 100% 后查看调仓建议。</p>
+                  <p>{analysisCopy.adjustTargets}</p>
                 </div>
               ) : (
-                <p className="mt-1 text-xs text-amber-800">
-                  请为需要参与计算的资产设置大于 0% 的目标占比。
-                </p>
+                <p className="mt-1 text-xs text-warning">{analysisCopy.setTargets}</p>
               )}
-              <Button className="mt-3" size="sm" variant="outline" onClick={() => navigate('/entry')}>
-                去资产负债录入修正
-              </Button>
+              <Link className={buttonVariants({ size: 'sm', variant: 'outline', className: 'mt-3' })} to="/entry">
+                {analysisCopy.navigateEntry}
+              </Link>
             </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -383,28 +368,28 @@ export function OverviewPage() {
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {item.adjustment_amount >= 0 ? '建议增持' : '建议减持'}
+                    {item.adjustment_amount >= 0 ? analysisCopy.buyAdvice : analysisCopy.sellAdvice}
                   </p>
                   <p className={cn(
                     'mt-1 text-xl font-semibold tabular-nums',
-                    item.adjustment_amount >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    item.adjustment_amount >= 0 ? 'text-positive' : 'text-negative'
                   )}>
                     {formatCurrency(Math.abs(item.adjustment_amount), baseCurrency)}
                   </p>
                   <div className="mt-3 flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
-                    <span>当前 {formatPercent(item.current_ratio)}</span>
-                    <span>目标 {formatPercent(item.target_ratio)}</span>
-                    <span>偏离 {formatPercent(item.deviation)}</span>
+                    <span>{analysisCopy.current}{formatPercent(item.current_ratio)}</span>
+                    <span>{analysisCopy.allocationTarget} {formatPercent(item.target_ratio)}</span>
+                    <span>{analysisCopy.deviation}{formatPercent(item.deviation)}</span>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border/60 pt-3 text-xs">
+                  <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
                     <div className="rounded-lg bg-background/70 p-2">
-                      <p className="text-muted-foreground">当前金额</p>
+                      <p className="text-muted-foreground">{analysisCopy.currentAmount}</p>
                       <p className="mt-1 font-medium tabular-nums">
                         {formatCurrency(item.current_amount, baseCurrency)}
                       </p>
                     </div>
                     <div className="rounded-lg bg-background/70 p-2">
-                      <p className="text-muted-foreground">目标金额</p>
+                      <p className="text-muted-foreground">{analysisCopy.targetAmount}</p>
                       <p className="mt-1 font-medium tabular-nums">
                         {formatCurrency(item.target_amount, baseCurrency)}
                       </p>
@@ -413,7 +398,7 @@ export function OverviewPage() {
                 </div>
               ))}
               {rebalanceQuery.data.items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">当前没有超过阈值的资产项。</p>
+                <p className="text-sm text-muted-foreground">{analysisCopy.noDeviation}</p>
               ) : null}
             </div>
           )}
@@ -443,13 +428,13 @@ function MetricCard({
   caption?: string;
 }) {
   return (
-    <Card className="surface-card-interactive">
+    <Card className="h-full">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
           <CardTitle className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             {title}
           </CardTitle>
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-accent-foreground" style={color ? { color, backgroundColor: `${color}14` } : undefined}>
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-accent-foreground" style={color ? { color, backgroundColor: 'hsl(var(--secondary))' } : undefined}>
             {icon}
           </div>
         </div>
@@ -466,14 +451,14 @@ function MetricCard({
             className={cn(
               'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-medium',
               positive
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-rose-50 text-rose-700'
+                ? 'bg-positive-tint text-positive'
+                : 'bg-negative-tint text-negative'
             )}
           >
             {positive ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
             {delta}
           </span>
-          <span className="text-muted-foreground">对比上期</span>
+          <span className="text-muted-foreground">{analysisCopy.previous}</span>
           </>}
         </div>
       </CardContent>

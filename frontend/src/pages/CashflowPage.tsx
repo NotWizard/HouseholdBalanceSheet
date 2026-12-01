@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react';
+import { cashflowCopy } from '../content/cashflowCopy';
+import { useCallback, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { Button } from '../components/ui/button';
+import { Link } from 'react-router-dom';
+import { Button, buttonVariants } from '../components/ui/button';
+import { formCopy } from '../content/forms';
 import { Card, CardContent } from '../components/ui/card';
 import { Dialog } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
@@ -43,8 +45,8 @@ const blank: CashflowPayload = {
   note: '',
 };
 export function CashflowPage() {
-  const client = useQueryClient(),
-    navigate = useNavigate();
+  const client = useQueryClient();
+  const pendingForm = useRef(false);
   const members = useQuery({
     queryKey: queryKeys.members.all(),
     queryFn: fetchMembers,
@@ -62,7 +64,8 @@ export function CashflowPage() {
   const selectedIds = selected ?? (members.data ?? []).map((row) => row.id);
   const analytics = useQuery({
     queryKey: ['cashflow', 'analytics', selectedIds.join(','), grain],
-    queryFn: () => fetchCashflowAnalytics(selectedIds, grain),
+    queryFn: ({signal}) => fetchCashflowAnalytics(selectedIds, grain, signal),
+    enabled: !!members.data,
   });
   const [editing, setEditing] = useState<number | null | false>(false),
     [form, setForm] = useState<CashflowPayload>(blank);
@@ -75,8 +78,8 @@ export function CashflowPage() {
   const [categoryForm, setCategoryForm] = useState<
     Omit<CashflowCategory, 'id'>
   >({ name: '', direction: 'income', active: true });
-  const close = useCallback(() => setEditing(false), []),
-    closeCategory = useCallback(() => setCategoryOpen(false), []);
+  const close = useCallback(() => { if (!pendingForm.current) setEditing(false); }, []),
+    closeCategory = useCallback(() => { if (!pendingForm.current) setCategoryOpen(false); }, []);
   const refresh = () => client.invalidateQueries({ queryKey: ['cashflow'] });
   const save = useMutation({
     mutationFn: () =>
@@ -91,11 +94,12 @@ export function CashflowPage() {
         typeof editing === 'number' ? editing : undefined,
       ),
     onSuccess: async () => {
-      close();
+      setEditing(false);
       setError('');
       await refresh();
     },
     onError: (e) => setError(formatError(e)),
+    onSettled: () => { pendingForm.current = false; },
   });
   const end = useMutation({
     mutationFn: endCashflow,
@@ -105,10 +109,11 @@ export function CashflowPage() {
   const categorySave = useMutation({
     mutationFn: () => saveCashflowCategory(categoryForm, categoryEdit),
     onSuccess: async () => {
-      closeCategory();
+      setCategoryOpen(false);
       await refresh();
     },
     onError: (e) => setError(formatError(e)),
+    onSettled: () => { pendingForm.current = false; },
   });
   const categoryToggle = useMutation({
     mutationFn: (row: CashflowCategory) =>
@@ -152,19 +157,15 @@ export function CashflowPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="现金流"
-        description="记录工资、房租、保险等大项估算。不需要逐笔记账，不自动改动资产余额。"
+        title={cashflowCopy.title}
+        description={cashflowCopy.description}
         actions={
           <>
-            <Button
-              variant="outline"
-              onClick={() => navigate('/import?domain=cashflow')}
-            >
-              导入收支
-            </Button>
+            <Link className={buttonVariants({ variant: 'outline' })} to="/import?domain=cashflow">{cashflowCopy.import}</Link>
             <Button
               variant="outline"
               onClick={() => {
+                setError('');
                 setCategoryEdit(undefined);
                 setCategoryForm({
                   name: '',
@@ -173,15 +174,11 @@ export function CashflowPage() {
                 });
                 setCategoryOpen(true);
               }}
-            >
-              管理分类
-            </Button>
+            >{cashflowCopy.manageCategories}</Button>
             <Button
               disabled={!members.data?.length || !categories.data?.length}
               onClick={() => open()}
-            >
-              新增项目
-            </Button>
+            >{cashflowCopy.newItem}</Button>
           </>
         }
       />
@@ -203,17 +200,9 @@ export function CashflowPage() {
           )}
         </p>
       ) : null}
-      {!members.isLoading && !members.data?.length ? (
+      {members.isSuccess && !members.data.length ? (
         <Card>
-          <CardContent className="p-6">
-            请先创建归属成员，再添加收支估算。
-            <Button
-              variant="outline"
-              className="ml-3"
-              onClick={() => navigate('/members')}
-            >
-              创建成员
-            </Button>
+          <CardContent className="p-6">{cashflowCopy.createMemberFirst}<Link className={buttonVariants({ variant: 'outline', className: 'ml-3' })} to="/members">{cashflowCopy.createMember}</Link>
           </CardContent>
         </Card>
       ) : null}
@@ -224,9 +213,7 @@ export function CashflowPage() {
             setSelected(null);
             setPage(0);
           }}
-        >
-          全部成员
-        </Button>
+        >{cashflowCopy.allMembers}</Button>
         {members.data?.map((member) => (
           <Button
             key={member.id}
@@ -247,31 +234,29 @@ export function CashflowPage() {
             <span className="min-w-0 break-words">{member.name}</span>
           </Button>
         ))}
-        <label className="flex items-center gap-2 text-sm">
-          均摊维度
-          <Select
-            aria-label="均摊维度"
+        <label className="flex items-center gap-2 text-sm">{cashflowCopy.grain}<Select
+            aria-label={cashflowCopy.grain}
             value={grain}
             onChange={(event) => setGrain(event.target.value)}
             options={[
-              { value: 'month', label: '预计月均' },
-              { value: 'week', label: '预计周均' },
+              { value: 'month', label: cashflowCopy.monthly },
+              { value: 'week', label: cashflowCopy.weekly },
             ]}
           />
         </label>
       </div>
       {analytics.data ? (
         <CashflowSummary data={analytics.data} />
-      ) : (
-        <p className="text-sm text-muted-foreground">加载收支估算…</p>
-      )}
+      ) : analytics.isFetching ? (
+        <p role="status" className="text-sm text-muted-foreground">{formCopy.loadingEstimate}</p>
+      ) : null}
       <Card>
         <CardContent className="space-y-4 p-5">
           <div className="flex flex-wrap gap-3">
             <Input
-              aria-label="搜索收支项目"
+              aria-label={cashflowCopy.search}
               className="max-w-xs"
-              placeholder="搜索项目名称"
+              placeholder={cashflowCopy.searchPlaceholder}
               value={keyword}
               onChange={(event) => {
                 setKeyword(event.target.value);
@@ -279,7 +264,7 @@ export function CashflowPage() {
               }}
             />
             <Select
-              aria-label="收支方向筛选"
+              aria-label={cashflowCopy.filterDirection}
               wrapperClassName="w-32"
               value={direction}
               onChange={(event) => {
@@ -287,30 +272,32 @@ export function CashflowPage() {
                 setPage(0);
               }}
               options={[
-                { value: 'all', label: '全部方向' },
-                { value: 'income', label: '收入' },
-                { value: 'expense', label: '支出' },
+                { value: 'all', label: cashflowCopy.allDirections },
+                { value: 'income', label: cashflowCopy.income },
+                { value: 'expense', label: cashflowCopy.expense },
               ]}
             />
             <span className="self-center text-sm text-muted-foreground">
-              {rows.length} 项 · 筛选只影响项目明细
+              {items.data && members.data ? cashflowCopy.filteredCount(rows.length) : ''}
             </span>
           </div>
-          {!rows.length ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              暂无项目，点击“新增项目”填写金额与频率即可。
+          {!items.data || !members.data ? (
+            items.isPending || members.isPending ? <p role="status">{formCopy.loadingCashflows}</p> : null
+          ) : !rows.length ? (
+            <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+              {items.data.length ? formCopy.noMatchingCashflows : cashflowCopy.empty}
             </p>
           ) : (
-            <div className="divide-y">
+            <div className="space-y-1">
               {visible.map((row) => (
                 <div
                   key={row.id}
-                  className="grid min-w-0 grid-cols-1 gap-3 break-words py-4 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto] [&>div]:min-w-0"
+                  className="grid min-w-0 grid-cols-1 gap-3 break-words rounded-lg px-3 py-4 even:bg-surface-subtle sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto] [&>div]:min-w-0"
                 >
                   <div>
                     <div className="font-medium">{row.name}</div>
                     <div className="mt-1 text-xs text-muted-foreground">
-                      {row.direction === 'income' ? '收入' : '支出'} ·{' '}
+                      {row.direction === 'income' ? cashflowCopy.income : cashflowCopy.expense} ·{' '}
                       {
                         categories.data?.find(
                           (category) => category.id === row.category_id,
@@ -325,9 +312,7 @@ export function CashflowPage() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-muted-foreground">
-                      每周期原币金额
-                    </div>
+                    <div className="text-xs text-muted-foreground">{cashflowCopy.original}</div>
                     <div className="tabular-nums">
                       {row.currency}{' '}
                       {Number(row.amount_original).toLocaleString('zh-CN', {
@@ -336,24 +321,20 @@ export function CashflowPage() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-muted-foreground">
-                      频率 / 状态
-                    </div>
+                    <div className="text-xs text-muted-foreground">{cashflowCopy.frequencyStatus}</div>
                     <div>
                       {frequencyLabel(row.frequency_unit, row.interval)} ·{' '}
                       {
-                        { active: '生效', paused: '暂停', ended: '结束' }[
+                        { active: cashflowCopy.active, paused: cashflowCopy.paused, ended: cashflowCopy.ended }[
                           row.status
                         ]
                       }
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-muted-foreground">
-                      预计{grain === 'month' ? '月' : '周'}均
-                    </div>
+                    <div className="text-xs text-muted-foreground">{cashflowCopy.estimated}{grain === 'month' ? cashflowCopy.month : cashflowCopy.week}{cashflowCopy.average}</div>
                     <div className="tabular-nums">
-                      {analytics.data?.items.find((item) => item.id === row.id)
+                      {!analytics.data ? (analytics.isError ? formCopy.failedEstimate : formCopy.loadingEstimate) : analytics.data.items.find((item) => item.id === row.id)
                         ? formatCurrency(
                             Number(
                               analytics.data.items.find(
@@ -363,14 +344,14 @@ export function CashflowPage() {
                             analytics.data.base_currency,
                           )
                         : row.frequency_unit === 'once'
-                          ? '单次，不均摊'
+                          ? cashflowCopy.oneOff
                           : row.status !== 'active'
-                            ? '不参与'
+                            ? cashflowCopy.excluded
                             : analytics.data?.unconverted.some(
                                   (item) => item.id === row.id,
                                 )
-                              ? '缺少汇率'
-                              : '不在生效区间'}
+                              ? cashflowCopy.missingRate
+                              : cashflowCopy.outsideRange}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -378,9 +359,7 @@ export function CashflowPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => open(row)}
-                    >
-                      编辑
-                    </Button>
+                    >{cashflowCopy.edit}</Button>
                     {row.status !== 'ended' ? (
                       <Button
                         variant="ghost"
@@ -389,14 +368,12 @@ export function CashflowPage() {
                         onClick={() => {
                           if (
                             window.confirm(
-                              '结束此估算项目？不会删除历史导入审计。',
+                              cashflowCopy.confirmEnd,
                             )
                           )
                             end.mutate(row.id);
                         }}
-                      >
-                        结束
-                      </Button>
+                      >{cashflowCopy.ended}</Button>
                     ) : null}
                   </div>
                 </div>
@@ -408,9 +385,7 @@ export function CashflowPage() {
               variant="outline"
               disabled={page === 0}
               onClick={() => setPage(page - 1)}
-            >
-              上一页
-            </Button>
+            >{cashflowCopy.previous}</Button>
             <span className="text-sm">
               {page + 1} / {Math.max(1, Math.ceil(rows.length / 50))}
             </span>
@@ -418,36 +393,29 @@ export function CashflowPage() {
               variant="outline"
               disabled={(page + 1) * 50 >= rows.length}
               onClick={() => setPage(page + 1)}
-            >
-              下一页
-            </Button>
+            >{cashflowCopy.next}</Button>
           </div>
         </CardContent>
       </Card>
-      <p className="text-xs text-muted-foreground">
-        年化估算 ÷12 为月均，÷52
-        为周均；日频按365期。单次与未折算项目不计入上述汇总。
-        {analytics.data?.unconverted.length
-          ? ` ${analytics.data.unconverted.length}项缺少汇率，请在分析页刷新汇率。`
+      <p className="text-xs text-muted-foreground">{cashflowCopy.estimateHelp}{analytics.data?.unconverted.length
+          ? cashflowCopy.missingRates(analytics.data.unconverted.length)
           : ''}
       </p>
       <Dialog
         side="right"
         open={editing !== false}
-        title={editing === null ? '新增收支估算' : '编辑收支估算'}
-        description="只维护大项，不要求实际到账日或每笔消费。"
+        title={editing === null ? cashflowCopy.createTitle : cashflowCopy.editTitle}
+        description={cashflowCopy.estimateDescription}
         onClose={close}
         footer={
           <>
-            <Button variant="outline" onClick={close}>
-              取消
-            </Button>
+            <Button variant="outline" onClick={close} disabled={save.isPending}>{cashflowCopy.cancel}</Button>
             <Button
               form="cashflow-form"
               type="submit"
               disabled={save.isPending}
             >
-              {save.isPending ? '保存中…' : '保存项目'}
+              {save.isPending ? cashflowCopy.saving : cashflowCopy.save}
             </Button>
           </>
         }
@@ -457,6 +425,8 @@ export function CashflowPage() {
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
+            if (pendingForm.current) return;
+            pendingForm.current = true;
             save.mutate();
           }}
         >
@@ -465,10 +435,9 @@ export function CashflowPage() {
               {error}
             </p>
           ) : null}
+          <fieldset disabled={save.isPending} className="min-w-0 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <label>
-              收支方向
-              <Select
+            <label>{cashflowCopy.direction}<Select
                 value={form.direction}
                 onChange={(event) => {
                   const value = event.target.value as 'income' | 'expense';
@@ -483,14 +452,12 @@ export function CashflowPage() {
                   }));
                 }}
                 options={[
-                  { value: 'income', label: '收入' },
-                  { value: 'expense', label: '支出' },
+                  { value: 'income', label: cashflowCopy.income },
+                  { value: 'expense', label: cashflowCopy.expense },
                 ]}
               />
             </label>
-            <label>
-              归属成员
-              <Select
+            <label>{cashflowCopy.owner}<Select
                 value={form.member_id}
                 onChange={(event) =>
                   change('member_id', Number(event.target.value))
@@ -502,19 +469,15 @@ export function CashflowPage() {
               />
             </label>
           </div>
-          <label className="block">
-            项目名称
-            <Input
+          <label className="block">{cashflowCopy.itemName}<Input
               required
               maxLength={200}
               value={form.name}
               onChange={(event) => change('name', event.target.value)}
-              placeholder="例如工资、年度保险、旅游预算"
+              placeholder={cashflowCopy.namePlaceholder}
             />
           </label>
-          <label className="block">
-            收支分类
-            <Select
+          <label className="block">{cashflowCopy.category}<Select
               value={form.category_id}
               onChange={(event) =>
                 change('category_id', Number(event.target.value))
@@ -527,14 +490,12 @@ export function CashflowPage() {
                 )
                 .map((row) => ({
                   value: row.id,
-                  label: row.name + (row.active ? '' : '（已停用）'),
+                  label: row.name + (row.active ? '' : cashflowCopy.inactive),
                 }))}
             />
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
-            <label>
-              每周期估算金额
-              <Input
+            <label>{cashflowCopy.originalAmount}<Input
                 required
                 type="number"
                 min="0.000001"
@@ -545,9 +506,7 @@ export function CashflowPage() {
                 }
               />
             </label>
-            <label>
-              币种代码
-              <Input
+            <label>{cashflowCopy.currency}<Input
                 required
                 minLength={3}
                 maxLength={10}
@@ -561,9 +520,7 @@ export function CashflowPage() {
             </label>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <label>
-              频率
-              <Select
+            <label>{cashflowCopy.frequency}<Select
                 value={form.frequency_unit}
                 onChange={(event) =>
                   change(
@@ -572,17 +529,15 @@ export function CashflowPage() {
                   )
                 }
                 options={[
-                  { value: 'month', label: '月' },
-                  { value: 'week', label: '周' },
-                  { value: 'year', label: '年' },
-                  { value: 'day', label: '天' },
-                  { value: 'once', label: '单次（不均摊）' },
+                  { value: 'month', label: cashflowCopy.month },
+                  { value: 'week', label: cashflowCopy.week },
+                  { value: 'year', label: cashflowCopy.year },
+                  { value: 'day', label: cashflowCopy.day },
+                  { value: 'once', label: cashflowCopy.once },
                 ]}
               />
             </label>
-            <label>
-              每隔几期
-              <Input
+            <label>{cashflowCopy.interval}<Input
                 required
                 type="number"
                 min={1}
@@ -596,9 +551,7 @@ export function CashflowPage() {
             </label>
           </div>
           {form.frequency_unit === 'once' ? (
-            <label className="block">
-              单次项目预计日期
-              <Input
+            <label className="block">{cashflowCopy.onceDate}<Input
                 required
                 type="date"
                 value={form.one_off_date ?? ''}
@@ -607,17 +560,12 @@ export function CashflowPage() {
             </label>
           ) : (
             <p className="rounded-xl bg-secondary p-3 text-sm">
-              {frequencyLabel(form.frequency_unit, form.interval)}：预计月均{' '}
+              {frequencyLabel(form.frequency_unit, form.interval)}{cashflowCopy.estimatedMonthly}{' '}
               {Number.isFinite(annual)
                 ? `${form.currency} ${(annual / 12).toFixed(2)}`
-                : '—'}{' '}
-              / 周均 {Number.isFinite(annual) ? (annual / 52).toFixed(2) : '—'}
-              ，以保存后的服务端计算为准。
-            </p>
+                : '—'}{' '}{cashflowCopy.estimatedWeekly}{Number.isFinite(annual) ? (annual / 52).toFixed(2) : '—'}{cashflowCopy.estimateDisclaimer}</p>
           )}
-          <label className="block">
-            状态
-            <Select
+          <label className="block">{cashflowCopy.status}<Select
               value={form.status}
               onChange={(event) =>
                 change(
@@ -626,29 +574,23 @@ export function CashflowPage() {
                 )
               }
               options={[
-                { value: 'active', label: '生效中' },
-                { value: 'paused', label: '暂停' },
-                { value: 'ended', label: '结束' },
+                { value: 'active', label: cashflowCopy.activeStatus },
+                { value: 'paused', label: cashflowCopy.paused },
+                { value: 'ended', label: cashflowCopy.ended },
               ]}
             />
           </label>
-          <label className="block">
-            估算依据 / 备注
-            <Textarea
+          <label className="block">{cashflowCopy.note}<Textarea
               maxLength={2000}
               value={form.note}
               onChange={(event) => change('note', event.target.value)}
-              placeholder="例如按去年奖金估算、生活费为大致预算"
+              placeholder={cashflowCopy.notePlaceholder}
             />
           </label>
           <details>
-            <summary className="cursor-pointer text-sm">
-              更多设置：可选生效区间
-            </summary>
+            <summary className="cursor-pointer text-sm">{cashflowCopy.moreDates}</summary>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <label>
-                开始日期
-                <Input
+              <label>{cashflowCopy.starts}<Input
                   type="date"
                   value={form.effective_from ?? ''}
                   onChange={(event) =>
@@ -656,9 +598,7 @@ export function CashflowPage() {
                   }
                 />
               </label>
-              <label>
-                结束日期
-                <Input
+              <label>{cashflowCopy.ends}<Input
                   type="date"
                   min={form.effective_from ?? undefined}
                   value={form.effective_to ?? ''}
@@ -669,30 +609,29 @@ export function CashflowPage() {
               </label>
             </div>
           </details>
+          </fieldset>
         </form>
       </Dialog>
       <Dialog
         open={categoryOpen}
-        title="管理收支分类"
+        title={cashflowCopy.categoryTitle}
         onClose={closeCategory}
         footer={
-          <Button variant="outline" onClick={closeCategory}>
-            关闭
-          </Button>
+          <Button variant="outline" onClick={closeCategory}>{cashflowCopy.close}</Button>
         }
       >
         <form
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
+            if (pendingForm.current) return;
+            pendingForm.current = true;
             categorySave.mutate();
           }}
         >
           <div className="grid grid-cols-2 gap-3">
-            <label>
-              方向
-              <Select
-                disabled={categoryEdit !== undefined}
+            <label>{cashflowCopy.categoryDirection}<Select
+                disabled={categoryEdit !== undefined || categorySave.isPending}
                 value={categoryForm.direction}
                 onChange={(event) =>
                   setCategoryForm((current) => ({
@@ -701,16 +640,15 @@ export function CashflowPage() {
                   }))
                 }
                 options={[
-                  { value: 'income', label: '收入' },
-                  { value: 'expense', label: '支出' },
+                  { value: 'income', label: cashflowCopy.income },
+                  { value: 'expense', label: cashflowCopy.expense },
                 ]}
               />
             </label>
-            <label>
-              名称
-              <Input
+            <label>{cashflowCopy.categoryName}<Input
                 required
                 maxLength={100}
+                disabled={categorySave.isPending}
                 value={categoryForm.name}
                 onChange={(event) =>
                   setCategoryForm((current) => ({
@@ -721,8 +659,8 @@ export function CashflowPage() {
               />
             </label>
           </div>
-          <Button disabled={categorySave.isPending}>
-            {categoryEdit ? '保存分类名称' : '新增分类'}
+          <Button type="submit" disabled={categorySave.isPending}>
+            {categoryEdit ? cashflowCopy.saveCategory : cashflowCopy.addCategory}
           </Button>
           {error ? (
             <p role="alert" className="text-sm text-destructive">
@@ -730,15 +668,15 @@ export function CashflowPage() {
             </p>
           ) : null}
         </form>
-        <div className="mt-5 divide-y">
+        <div className="mt-5 space-y-1">
           {categories.data?.map((row) => (
             <div
               key={row.id}
-              className="flex items-center justify-between gap-3 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-3 even:bg-surface-subtle"
             >
               <span>
-                {row.direction === 'income' ? '收入' : '支出'} / {row.name}{' '}
-                {row.active ? '' : '（已停用）'}
+                {row.direction === 'income' ? cashflowCopy.income : cashflowCopy.expense} / {row.name}{' '}
+                {row.active ? '' : cashflowCopy.inactive}
               </span>
               <div className="flex gap-2">
                 <Button
@@ -752,16 +690,14 @@ export function CashflowPage() {
                       active: row.active,
                     });
                   }}
-                >
-                  改名
-                </Button>
+                >{cashflowCopy.rename}</Button>
                 <Button
                   size="sm"
                   variant="ghost"
                   disabled={categoryToggle.isPending}
                   onClick={() => categoryToggle.mutate(row)}
                 >
-                  {row.active ? '停用' : '启用'}
+                  {row.active ? cashflowCopy.disable : cashflowCopy.enable}
                 </Button>
               </div>
             </div>

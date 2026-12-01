@@ -6,6 +6,12 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        positive: 'hsl(var(--positive) / <alpha-value>)',
+        'positive-tint': 'hsl(var(--positive-tint) / <alpha-value>)',
+        warning: 'hsl(var(--warning) / <alpha-value>)',
+        'warning-tint': 'hsl(var(--warning-tint) / <alpha-value>)',
+        negative: 'hsl(var(--negative) / <alpha-value>)',
+        'negative-tint': 'hsl(var(--negative-tint) / <alpha-value>)',
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         card: 'hsl(var(--card))',
@@ -39,18 +45,10 @@ const config: Config = {
           subtle: 'hsl(var(--surface-subtle))',
           strong: 'hsl(var(--surface-strong))',
         },
-        chart: {
-          1: 'hsl(var(--chart-1))',
-          2: 'hsl(var(--chart-2))',
-          3: 'hsl(var(--chart-3))',
-          4: 'hsl(var(--chart-4))',
-          5: 'hsl(var(--chart-5))',
-          6: 'hsl(var(--chart-6))',
-        },
       },
       borderRadius: {
-        '2xl': '1.25rem',
-        xl: '1rem',
+        '2xl': '1rem',
+        xl: '.625rem',
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 4px)',
         sm: 'calc(var(--radius) - 8px)',

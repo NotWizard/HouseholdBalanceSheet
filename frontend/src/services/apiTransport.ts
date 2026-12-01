@@ -1,3 +1,4 @@
+import { dataErrors } from '../content/dataErrors.ts';
 /**
  * 与 runtime/getApiBaseUrl/getDesktopBridge 解耦的网络底层工具：
  * - 错误类型：ApiError / ApiTimeoutError
@@ -21,7 +22,7 @@ export class ApiError extends Error {
 
 export class ApiTimeoutError extends Error {
   constructor(timeoutMs: number) {
-    super(`请求超时（${timeoutMs}ms）`);
+    super(dataErrors.timeout(timeoutMs));
     this.name = 'ApiTimeoutError';
   }
 }
@@ -33,6 +34,20 @@ export type RequestExtras = {
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
+/** Decode the shared HTTP/desktop API envelope before handing data to a domain service. */
+export function responseData<T>(value: unknown, status = 200): T {
+  const ok = status >= 200 && status < 300;
+  if (typeof value !== 'object' || value === null || !('code' in value) || typeof value.code !== 'number') {
+    throw new ApiError(ok ? dataErrors.missingCode : dataErrors.request(status), status);
+  }
+  if (!ok || value.code !== 0) {
+    const message = 'message' in value && typeof value.message === 'string' && value.message.trim();
+    throw new ApiError(message || dataErrors.request(status), status, value.code);
+  }
+  if (!('data' in value)) throw new ApiError(dataErrors.missingData, status);
+  return value.data as T;
+}
+
 export async function safeParseJson(response: Response): Promise<unknown> {
   const text = await response.text();
   if (text.length === 0) {
@@ -41,9 +56,8 @@ export async function safeParseJson(response: Response): Promise<unknown> {
   try {
     return JSON.parse(text);
   } catch {
-    const snippet = text.length > 120 ? `${text.slice(0, 117)}...` : text;
     throw new ApiError(
-      `服务返回非 JSON 响应（${response.status}）：${snippet}`,
+      dataErrors.invalidJson(response.status),
       response.status
     );
   }

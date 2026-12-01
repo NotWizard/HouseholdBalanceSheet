@@ -1,3 +1,4 @@
+import { entryCopy } from '../../content/entryCopy';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 
 import { Button } from '../ui/button';
@@ -35,49 +36,45 @@ export function EntryNormalizeDialog({
   const noChanges =
     plan.items.length > 0 &&
     plan.items.every((item) => Math.abs(item.delta) <= TARGET_RATIO_EPSILON);
-  const reasonHint = '将以现有正目标占比为权重，等比例缩放至合计 100%；0% 或未设置资产保持排除。';
+  const reasonHint = entryCopy.normalizeExplanation;
 
   return (
     <Dialog
       open={open}
-      title={`${memberName} · 期望占比归一化`}
+      title={entryCopy.normalizeTitle(memberName)}
       description={
         empty
-          ? '该成员暂无可调整的资产条目。'
-          : `${reasonHint}调整前合计 ${formatTargetRatioSummary(plan.beforeTotal)}，调整后将精确为 ${formatTargetRatioSummary(plan.afterTotal)}。`
+          ? entryCopy.noAdjustable
+          : entryCopy.allocationPlan(reasonHint, formatTargetRatioSummary(plan.beforeTotal), formatTargetRatioSummary(plan.afterTotal))
       }
       onClose={pending ? () => undefined : onClose}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={pending}>
-            取消
-          </Button>
+          <Button variant="outline" onClick={onClose} disabled={pending}>{entryCopy.cancel}</Button>
           <Button onClick={onSubmit} disabled={pending || empty || noChanges}>
             <RefreshCw className={cn('mr-1 h-4 w-4', pending && 'animate-spin')} />
-            {pending ? '正在更新…' : '确认调整'}
+            {pending ? entryCopy.normalizing : entryCopy.confirmAdjustment}
           </Button>
         </>
       }
     >
       {error ? (
-        <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50/70 p-3 text-sm text-rose-700">
+        <div className="mb-3 rounded-lg border border-negative/30 bg-negative-tint/70 p-3 text-sm text-negative">
           {error}
         </div>
       ) : null}
       {empty ? (
-        <div className="rounded-lg border border-dashed border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">
-          请先为该成员至少一项参与再平衡的资产设置大于 0% 的目标占比。
-        </div>
+        <div className="rounded-lg border border-dashed border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">{entryCopy.needPositive}</div>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border/70">
           <Table className="min-w-[520px] [&_th]:whitespace-nowrap [&_td:not(:first-child)]:whitespace-nowrap">
             <TableHeader>
               <TableRow>
-                <TableHead>资产名称</TableHead>
-                <TableHead className="text-right">当前占比</TableHead>
+                <TableHead>{entryCopy.assetName}</TableHead>
+                <TableHead className="text-right">{entryCopy.currentRatio}</TableHead>
                 <TableHead className="w-12 text-center">→</TableHead>
-                <TableHead className="text-right">建议占比</TableHead>
-                <TableHead className="text-right">变化</TableHead>
+                <TableHead className="text-right">{entryCopy.suggestedRatio}</TableHead>
+                <TableHead className="text-right">{entryCopy.change}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -100,13 +97,13 @@ export function EntryNormalizeDialog({
                       className={cn(
                         'text-right tabular-nums text-xs',
                         !changed && 'text-muted-foreground',
-                        changed && direction === 'up' && 'text-emerald-600',
-                        changed && direction === 'down' && 'text-rose-600'
+                        changed && direction === 'up' && 'text-positive',
+                        changed && direction === 'down' && 'text-negative'
                       )}
                     >
                       {changed
                         ? `${direction === 'up' ? '+' : '−'}${formatTargetRatioDelta(item.delta)}`
-                        : '无变化'}
+                        : entryCopy.unchanged}
                     </TableCell>
                   </TableRow>
                 );
@@ -114,9 +111,7 @@ export function EntryNormalizeDialog({
             </TableBody>
           </Table>
           {noChanges ? (
-            <div className="border-t bg-emerald-50/40 px-4 py-2 text-xs text-emerald-700">
-              当前已经是 100% 配平，无需再调整。
-            </div>
+            <div className="bg-positive-tint/40 px-4 py-2 text-xs text-positive">{entryCopy.alreadyBalanced}</div>
           ) : null}
         </div>
       )}

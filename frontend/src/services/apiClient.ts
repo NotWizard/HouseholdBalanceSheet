@@ -1,11 +1,10 @@
-import type { ApiResponse } from '../types';
 import {
   getApiBaseUrl,
   getDesktopBridge,
   type DesktopFormDataEntry,
 } from '../config/runtime';
 import {
-  ApiError,
+  responseData,
   fetchWithTimeout,
   safeParseJson,
   withRequestTimeout,
@@ -14,20 +13,6 @@ import {
 
 export { ApiError, ApiTimeoutError, fetchWithTimeout, safeParseJson, withRequestTimeout } from './apiTransport';
 export type { RequestExtras } from './apiTransport';
-
-function normalizeResponse<T>(payload: unknown, status = 200): T {
-  if (typeof payload !== 'object' || payload === null) {
-    throw new ApiError('响应格式不合法', status);
-  }
-  const envelope = payload as Partial<ApiResponse<T>>;
-  if (typeof envelope.code !== 'number') {
-    throw new ApiError('响应缺少业务状态码', status);
-  }
-  if (envelope.code !== 0) {
-    throw new ApiError(envelope.message || 'Request failed', status, envelope.code);
-  }
-  return envelope.data as T;
-}
 
 async function requestDesktopJson<T>(
   url: string,
@@ -50,7 +35,7 @@ async function requestDesktopJson<T>(
     payload = await desktopBridge.api.json.delete(url);
   }
 
-  return normalizeResponse<T>(payload);
+  return responseData<T>(payload);
 }
 
 async function request<T>(
@@ -83,22 +68,14 @@ async function request<T>(
       ...fetchInit,
       headers: {
         'Content-Type': 'application/json',
-        ...(fetchInit?.headers ?? {}),
+        ...fetchInit?.headers,
       },
     },
     { timeoutMs, signal }
   );
 
   const json = await safeParseJson(response);
-  if (!response.ok) {
-    const envelope = (json ?? {}) as Partial<ApiResponse<T>>;
-    throw new ApiError(
-      envelope.message || `HTTP ${response.status}`,
-      response.status,
-      envelope.code
-    );
-  }
-  return normalizeResponse<T>(json, response.status);
+  return responseData<T>(json, response.status);
 }
 
 export async function getJSON<T>(
@@ -148,7 +125,7 @@ export async function postForm<T>(
   if (desktopBridge?.isDesktop) {
     return withRequestTimeout(
       desktopBridge.api.form.post(url, serializeFormData(formData))
-        .then((payload) => normalizeResponse<T>(payload)),
+        .then((payload) => responseData<T>(payload)),
       { timeoutMs: extras?.timeoutMs, signal: extras?.signal }
     );
   }
@@ -163,15 +140,7 @@ export async function postForm<T>(
   );
 
   const json = await safeParseJson(response);
-  if (!response.ok) {
-    const envelope = (json ?? {}) as Partial<ApiResponse<T>>;
-    throw new ApiError(
-      envelope.message || `HTTP ${response.status}`,
-      response.status,
-      envelope.code
-    );
-  }
-  return normalizeResponse<T>(json, response.status);
+  return responseData<T>(json, response.status);
 }
 
 function serializeFormData(formData: FormData): DesktopFormDataEntry[] {

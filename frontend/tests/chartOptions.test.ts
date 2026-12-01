@@ -10,7 +10,6 @@ import {
   SANKEY_SERIES_FRAME,
   TREND_CHART_GRID,
   VOLATILITY_CHART_GRID,
-  VOLATILITY_Y_AXIS_NAME_GAP,
 } from '../src/components/charts/chartOptionLayout.ts';
 
 test('折线图和币种柱状图收紧 grid，避免与 containLabel 形成双重 padding', () => {
@@ -32,7 +31,7 @@ test('折线图和币种柱状图收紧 grid，避免与 containLabel 形成双�
 
 test('热力图和桑基图为标签保留边距，超长轴名不挤占其他行', () => {
   assert.deepEqual(CORRELATION_HEATMAP_Y_AXIS_LABEL, {
-    color: '#8b90b7',
+    color: 'hsl(var(--muted-foreground))',
     width: 88,
     overflow: 'truncate',
     lineHeight: 14,
@@ -73,15 +72,14 @@ test('波动率图遇到样本不足（volatility=null）不会强转 0，toolti
 
 test('波动率图和币种拆分图为长标签保留可读布局', () => {
   assert.deepEqual(VOLATILITY_CHART_GRID, {
-    left: 64,
-    right: 16,
+    left: 4,
+    right: 48,
     top: 8,
-    bottom: 44,
+    bottom: 12,
     containLabel: true,
   });
-  assert.equal(VOLATILITY_Y_AXIS_NAME_GAP, 44);
   assert.deepEqual(CURRENCY_BREAKDOWN_LABEL, {
-    color: '#4b5070',
+    color: 'hsl(var(--foreground))',
     width: 126,
     alignTo: 'edge',
     edgeDistance: 8,

@@ -1,6 +1,8 @@
+import { entryCopy } from '../../content/entryCopy';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
+import { formCopy } from '../../content/forms';
 
 type EntryFiltersBarProps = {
   keyword: string;
@@ -37,36 +39,31 @@ export function EntryFiltersBar({
     <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
       <div className="grid gap-3 md:grid-cols-3 xl:flex-1">
         <div>
-          <label className="mb-1 block text-sm text-muted-foreground">名称搜索</label>
-          <Input placeholder="搜索名称、成员、币种" value={keyword} onChange={(event) => onKeywordChange(event.target.value)} />
+          <label htmlFor="entry-keyword" className="mb-1 block text-sm text-muted-foreground">{formCopy.searchName}</label>
+          <Input id="entry-keyword" placeholder={entryCopy.searchPlaceholder} value={keyword} onChange={(event) => onKeywordChange(event.target.value)} />
         </div>
         <div>
-          <label className="mb-1 block text-sm text-muted-foreground">成员筛选</label>
-          <Select value={memberFilter} onChange={(event) => onMemberFilterChange(event.target.value)} options={memberOptions} />
+          <label htmlFor="entry-member" className="mb-1 block text-sm text-muted-foreground">{formCopy.filterMember}</label>
+          <Select id="entry-member" value={memberFilter} onChange={(event) => onMemberFilterChange(event.target.value)} options={memberOptions} />
         </div>
         <div>
-          <label className="mb-1 block text-sm text-muted-foreground">类型筛选</label>
+          <label htmlFor="entry-type" className="mb-1 block text-sm text-muted-foreground">{formCopy.filterType}</label>
           <Select
+            id="entry-type"
             value={typeFilter}
             onChange={(event) => onTypeFilterChange(event.target.value as 'all' | 'asset' | 'liability')}
             options={[
-              { label: '全部类型', value: 'all' },
-              { label: '资产', value: 'asset' },
-              { label: '负债', value: 'liability' },
+              { label: entryCopy.allTypes, value: 'all' },
+              { label: entryCopy.asset, value: 'asset' },
+              { label: entryCopy.liability, value: 'liability' },
             ]}
           />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 xl:justify-end">
-        <div className="inline-flex h-10 items-center rounded-lg border bg-secondary/25 px-3 text-sm text-muted-foreground">
-          当前筛选 {filteredCount} 条，已选 {selectedCount} 条
-        </div>
-        <Button variant="outline" onClick={onOpenMemberDeleteDialog} disabled={!hasAnyHoldings || bulkDeletePending}>
-          按成员删除
-        </Button>
-        <Button variant="destructive" onClick={onOpenSelectedDeleteDialog} disabled={selectedCount === 0 || bulkDeletePending}>
-          删除已选
-        </Button>
+        <div className="inline-flex h-10 items-center rounded-lg border bg-secondary/25 px-3 text-sm text-muted-foreground">{entryCopy.filteredPrefix}{filteredCount}{entryCopy.selectedSuffix}{selectedCount}{entryCopy.countUnit}</div>
+        <Button variant="outline" onClick={onOpenMemberDeleteDialog} disabled={!hasAnyHoldings || bulkDeletePending}>{entryCopy.deleteByMember}</Button>
+        <Button variant="destructive" onClick={onOpenSelectedDeleteDialog} disabled={selectedCount === 0 || bulkDeletePending}>{entryCopy.deleteSelected}</Button>
       </div>
     </div>
   );

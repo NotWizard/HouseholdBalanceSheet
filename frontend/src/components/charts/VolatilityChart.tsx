@@ -2,13 +2,12 @@ import { useMemo } from 'react';
 import * as echarts from 'echarts/core';
 import { BarChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
 
 import { ECharts } from './ECharts';
 import { buildVolatilityChartOption, getVolatilityChartHeight } from './chartOptions';
 import type { VolatilityItem } from '../../services/analytics';
 
-echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer]);
+echarts.use([BarChart, GridComponent, TooltipComponent]);
 
 type Props = {
   data: VolatilityItem[];

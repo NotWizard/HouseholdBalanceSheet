@@ -1,0 +1,88 @@
+/* HomeFolio's ledger: quiet surfaces, aligned figures, one blue navigation cue. */
+:root {
+  color-scheme: light dark;
+  --positive: 158 66% 26%; --positive-tint: 155 44% 94%;
+  --warning: 32 85% 29%; --warning-tint: 44 89% 94%;
+  --negative: 346 65% 39%; --negative-tint: 345 76% 96%;
+  --background: 215 24% 96%;
+  --foreground: 220 31% 14%;
+  --card: 0 0% 100%; --card-foreground: var(--foreground);
+  --popover: var(--card); --popover-foreground: var(--foreground);
+  --secondary: 216 24% 94%; --secondary-foreground: 220 25% 26%;
+  --accent: 220 74% 94%; --accent-foreground: 221 73% 35%;
+  --muted: 216 17% 93%;
+  --muted-foreground: 216 15% 39%;
+  --primary: 221 72% 44%;
+  --primary-foreground: 0 0% 100%;
+  --destructive: 347 72% 41%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 216 15% 83%;
+  --input: 214 13% 66%;
+  --ring: 219 86% 45%;
+  --surface-subtle: 215 24% 97%;
+  --surface-strong: 215 20% 89%;
+  --radius: .75rem;
+  --rail-width: 13.25rem;
+}
+:root.dark {
+  --positive: 155 60% 71%; --positive-tint: 158 27% 20%;
+  --warning: 42 87% 73%; --warning-tint: 36 32% 19%;
+  --negative: 346 85% 78%; --negative-tint: 342 33% 22%;
+  color-scheme: dark;
+  --background: 220 22% 10%;
+  --foreground: 216 20% 93%;
+  --card: 220 19% 14%;
+  --card-foreground: var(--foreground);
+  --popover: 220 18% 17%;
+  --popover-foreground: var(--foreground);
+  --primary: 218 83% 72%;
+  --primary-foreground: 222 45% 13%;
+  --secondary: 220 18% 21%;
+  --secondary-foreground: 215 24% 90%;
+  --muted: 220 15% 23%;
+  --muted-foreground: 216 15% 73%;
+  --accent: 220 35% 24%;
+  --accent-foreground: 215 98% 84%;
+  --destructive: 348 72% 68%;
+  --destructive-foreground: 349 49% 12%;
+  --border: 219 13% 32%;
+  --input: 217 13% 48%;
+  --ring: 215 100% 78%;
+  --surface-subtle: 220 17% 17%;
+  --surface-strong: 219 14% 30%;
+}
+:root[data-theme=light] { color-scheme: light; }
+::selection { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.ledger-shell { min-height: 100vh; }
+.ledger-brand { display: flex; align-items: center; gap: .7rem; padding: .75rem .5rem; }
+.ledger-brand span { font-size: 1.1rem; font-weight: 680; line-height: 1.25; }
+.ledger-brand small { display: block; margin-top: .15rem; font-size: .75rem; font-weight: 500; color: hsl(var(--muted-foreground)); }
+.ledger-rail { display: none; }
+.ledger-nav { display: grid; gap: .2rem; margin: 1.1rem 0; }
+.ledger-nav a { display: flex; align-items: center; min-height: 2.75rem; gap: .8rem; padding: .55rem .82rem; border-radius: .5rem; font-size: .9rem; color: hsl(var(--muted-foreground)); transition: background-color 140ms, color 140ms; }
+.ledger-nav a:last-child { margin-top: 1.1rem; }
+.ledger-nav a:hover { background: hsl(var(--secondary)); color: hsl(var(--foreground)); }
+.ledger-nav a[aria-current=page] { color: hsl(var(--accent-foreground)); background: hsl(var(--accent)); font-weight: 650; }
+.ledger-main { min-width: 0; padding: 1.25rem .875rem 3rem; overflow-wrap: anywhere; }
+.ledger-main:focus { outline: none; }
+.ledger-bar { display: flex; align-items: center; gap: .65rem; background: hsl(var(--card)); padding: .35rem .65rem; font-size: .9rem; font-weight: 600; }
+.ledger-nav-drawer { inset: 0 auto 0 0; margin: 0; height: 100%; max-height: 100%; width: min(19rem, 88vw); padding: .6rem .85rem; background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.ledger-nav-drawer { overscroll-behavior: contain; }
+.ledger-nav-drawer::backdrop { background: rgb(12 22 39 / .45); overflow: hidden; overscroll-behavior: contain; }
+.skip-link { position: fixed; z-index: 90; inset: .5rem auto auto .5rem; transform: translateY(-160%); padding: .65rem 1rem; border-radius: .4rem; color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); }
+.skip-link:not(:focus) { clip-path: inset(50%); pointer-events: none; opacity: 0; }
+.skip-link:focus { transform: none; }
+@media (min-width: 768px) {
+  .ledger-shell { display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); }
+  .ledger-rail { display: flex; position: sticky; top: 0; flex-direction: column; gap: .65rem; height: 100vh; height: 100dvh; overflow: auto; padding: 1rem .85rem; background: hsl(var(--card)); border-right: 1px solid hsl(var(--border)); }
+  .ledger-main { padding: 2rem clamp(1.25rem, 3vw, 3rem) 3rem; }
+  .ledger-bar { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-nav-drawer[open] { animation: ledger-reveal 160ms ease-out; }
+  @keyframes ledger-reveal { from { transform: translateX(-.6rem); opacity: .85; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in, .animate-slide-down, .animate-spin, .animate-pulse { animation: none; }
+}

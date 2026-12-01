@@ -10,9 +10,9 @@ const badgeVariants = cva(
       variant: {
         default: 'bg-accent text-accent-foreground border-accent-foreground/15',
         secondary: 'bg-secondary text-secondary-foreground border-border/70',
-        success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        warning: 'bg-amber-50 text-amber-700 border-amber-200',
-        danger: 'bg-rose-50 text-rose-700 border-rose-200',
+        success: 'bg-positive-tint text-positive border-positive/30',
+        warning: 'bg-warning-tint text-warning border-warning/30',
+        danger: 'bg-negative-tint text-negative border-negative/30',
         outline: 'bg-transparent text-foreground border-border/70',
       },
     },

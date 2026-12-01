@@ -22,10 +22,6 @@ test('所有共用表格在自身容器滚动，表头保持横排；圆环图�
   assert.match(sankey, /overflow-x-auto/);
   assert.match(sankey, /min-w-\[760px\]/);
   assert.match(chart, /depth: node.depth - firstDepth/);
-  const date = readFileSync(resolve(process.cwd(), 'src/components/analytics/AnalyticsDateRangePicker.tsx'), 'utf8');
-  assert.match(date, /flex-col items-start justify-center/);
-  assert.match(date, /whitespace-nowrap text-sm font-semibold tabular-nums/);
-  assert.match(date, /max-h-\[50vh\].*overflow-y-auto/);
   const cashflow = readFileSync(resolve(process.cwd(), 'src/pages/CashflowPage.tsx'), 'utf8');
   assert.match(cashflow, /max-w-full whitespace-normal text-left/);
   assert.match(cashflow, /grid min-w-0 grid-cols-1 gap-3 break-words/);

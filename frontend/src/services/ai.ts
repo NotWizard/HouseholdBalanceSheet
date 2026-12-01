@@ -2,6 +2,8 @@ import { getApiBaseUrl, getDesktopBridge } from '../config/runtime';
 import { getJSON, postJSON, putJSON, deleteJSON, postForm } from './apiClient';
 import { fetchWithTimeout } from './apiTransport';
 import { triggerDownload } from './migration';
+import { batchSummary, commitReceipt, importBatch } from './importContract';
+import { rows } from './ledgerContract';
 
 export type AIProvider = {
   id: string;
@@ -89,7 +91,7 @@ export async function recognizeAI(provider: AIProvider, form: FormData) {
   form.set('expected_scope', provider.secret_scope);
   form.set('expected_model', provider.model);
   await authorizeAI(provider);
-  return postForm<ImportBatch>('/ai/recognitions', form);
+  return postForm<unknown>('/ai/recognitions', form).then(value => importBatch(value));
 }
 export type PreviewRow = {
   index: number;
@@ -98,7 +100,7 @@ export type PreviewRow = {
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   difference?: string | null;
-  entity_id?: number;
+  entity_id?: number | null;
   error: string | null;
   evidence: Record<string, unknown>;
   candidates: {
@@ -123,36 +125,36 @@ export type ImportBatch = {
   updated_at: string;
 };
 export const fetchImportBatches = () =>
-  getJSON<ImportBatch[]>('/imports/batches');
+  getJSON<unknown>('/imports/batches').then(value => rows(value, batchSummary));
 export const fetchImportBatch = (id: string) =>
-  getJSON<ImportBatch>(`/imports/batches/${id}`);
+  getJSON<unknown>(`/imports/batches/${id}`).then(value => importBatch(value, id));
 export const previewBatch = (id: string) =>
-  postJSON<ImportBatch>(`/imports/batches/${id}/preview`, {});
+  postJSON<unknown>(`/imports/batches/${id}/preview`, {}).then(value => importBatch(value, id));
 export const reviseBatch = (
   batch: ImportBatch,
   records: Record<string, unknown>[],
 ) =>
-  putJSON<ImportBatch>(`/imports/batches/${batch.id}/records`, {
+  putJSON<unknown>(`/imports/batches/${batch.id}/records`, {
     revision: batch.revision,
     records,
-  });
+  }).then(value => importBatch(value, batch.id));
 export const commitBatch = (
   batch: ImportBatch,
   indexes: number[],
   idempotency_key: string,
 ) =>
-  postJSON<Record<string, unknown>>(`/imports/batches/${batch.id}/commit`, {
+  postJSON<unknown>(`/imports/batches/${batch.id}/commit`, {
     revision: batch.revision,
     indexes,
     idempotency_key,
-  });
+  }).then(value => commitReceipt(value, batch.id));
 export const cancelRecognition = (id: string) =>
   postJSON(`/ai/recognitions/${id}/cancel`, {});
 export const importCSVBatch = (file: File, domain: string) => {
   const form = new FormData();
   form.append('file', file);
   form.append('domain', domain);
-  return postForm<ImportBatch>('/imports/batches/csv', form);
+  return postForm<unknown>('/imports/batches/csv', form).then(value => importBatch(value));
 };
 export const clearSourceImages = (id: string) =>
   deleteJSON(`/ai/recognitions/${id}/images`);

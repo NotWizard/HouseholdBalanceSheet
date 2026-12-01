@@ -1,3 +1,4 @@
+import { analysisCopy } from '../../content/analytics.ts';
 import type { CashflowAnalytics } from '../../services/cashflows';
 import { formatCurrency } from '../../utils/format';
 import { CASHFLOW_COLORS } from '../../lib/financialColors';
@@ -11,26 +12,24 @@ export function CashflowAllocation({
     expense = Number(data.expense),
     deficit = expense > income,
     total = Math.max(income, expense),
-    unit = data.grain === 'week' ? '周' : '月';
+    unit = data.grain === 'week' ? analysisCopy.week : analysisCopy.month;
   if (total === 0)
     return (
-      <p className="py-10 text-sm text-muted-foreground">
-        暂无可分配的预计收入或支出，请先在现金流页面添加大项。
-      </p>
+      <p className="py-10 text-sm text-muted-foreground">{analysisCopy.emptyEstimate}</p>
     );
   const first = deficit ? income : expense,
     second = total - first,
     firstPercent = (first * 100) / total,
     segments = [
       {
-        label: deficit ? '收入覆盖' : '预计支出',
+        label: deficit ? analysisCopy.coveredIncome : analysisCopy.expenseEstimate,
         amount: first,
         percent: firstPercent,
         share: firstPercent.toFixed(1),
         color: deficit ? CASHFLOW_COLORS.income : CASHFLOW_COLORS.expense,
       },
       {
-        label: deficit ? '预计缺口' : '预计结余',
+        label: deficit ? analysisCopy.deficitEstimate : analysisCopy.surplusEstimate,
         amount: second,
         percent: 100 - firstPercent,
         share: (100 - Number(firstPercent.toFixed(1))).toFixed(1),
@@ -38,11 +37,10 @@ export function CashflowAllocation({
       },
     ];
   return (
-    <div role="group" aria-label="预计收支分配" className="space-y-6 py-3">
+    <div role="group" aria-label={analysisCopy.cashflowAllocation} className="space-y-6 py-3">
       <div>
         <p className="text-sm text-muted-foreground">
-          {deficit ? '预计支出' : '预计收入'} · {unit}均
-        </p>
+          {deficit ? analysisCopy.expenseEstimate : analysisCopy.incomeEstimate} · {unit}{analysisCopy.average}</p>
         <p className="mt-2 break-words text-2xl font-semibold tabular-nums">
           {formatCurrency(total, data.base_currency)}
         </p>
@@ -67,7 +65,7 @@ export function CashflowAllocation({
                 </span>
               ) : null}
             </dt>
-            <dd className={`mt-2 break-words text-xl font-semibold tabular-nums ${deficit && segment.label === '预计缺口' ? 'text-destructive' : ''}`}>
+            <dd className={`mt-2 break-words text-xl font-semibold tabular-nums ${deficit && segment.label === analysisCopy.deficitEstimate ? 'text-destructive' : ''}`}>
               {formatCurrency(segment.amount, data.base_currency)}
             </dd>
           </div>
@@ -75,8 +73,8 @@ export function CashflowAllocation({
       </dl>
       <p className="text-sm text-muted-foreground">
         {deficit
-          ? `预计收入不足以覆盖支出，还差 ${formatCurrency(second, data.base_currency)} / ${unit}。上方分配条以预计支出为总长度。`
-          : '整条代表预计收入，分为支出与结余；仅为大项估算，不代表实际流水。'}
+          ? analysisCopy.deficitHint(formatCurrency(second, data.base_currency), unit)
+          : analysisCopy.distributionHint}
       </p>
     </div>
   );

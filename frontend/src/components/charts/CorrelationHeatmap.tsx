@@ -2,13 +2,12 @@ import { useMemo } from 'react';
 import * as echarts from 'echarts/core';
 import { HeatmapChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent, VisualMapComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
 
 import { ECharts } from './ECharts';
 import { buildCorrelationHeatmapOption, getCorrelationHeatmapHeight } from './chartOptions';
 import type { CorrelationData } from '../../services/analytics';
 
-echarts.use([HeatmapChart, GridComponent, TooltipComponent, VisualMapComponent, CanvasRenderer]);
+echarts.use([HeatmapChart, GridComponent, TooltipComponent, VisualMapComponent]);
 
 type Props = {
   data: CorrelationData;
@@ -25,8 +24,10 @@ export function CorrelationHeatmap({ data }: Props) {
   const maxWidth = height + 160;
 
   return (
-    <div className="mx-auto w-full" style={{ maxWidth }}>
-      <ECharts option={option} style={{ height }} />
+    <div className="mx-auto w-full overflow-x-auto" style={{ maxWidth }}>
+      <div style={{ minWidth: Math.min(maxWidth, Math.max(300, data.assets.length * 24 + 180)) }}>
+        <ECharts option={option} style={{ height }} />
+      </div>
     </div>
   );
 }
