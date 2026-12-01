@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-01
+
 ### Added
 
 - 在根目录加入 `FRONTEND.md` v0.1.2，并从 `AGENTS.md` 引用，供前端开发与审查使用。
@@ -757,7 +759,9 @@
 - 用 Tailwind + shadcn 风格重构前端 UI/UX。
 - Rebuild frontend UI/UX in Tailwind + shadcn style.
 
-[Unreleased]: https://github.com/NotWizard/HouseholdBalanceSheet/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/NotWizard/HouseholdBalanceSheet/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/NotWizard/HouseholdBalanceSheet/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/NotWizard/HouseholdBalanceSheet/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/NotWizard/HouseholdBalanceSheet/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/NotWizard/HouseholdBalanceSheet/compare/v0.4.0...v0.4.1
 [0.1.3]: https://github.com/NotWizard/HouseholdBalanceSheet/compare/v0.1.2...v0.1.3
