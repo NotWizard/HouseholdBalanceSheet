@@ -37,7 +37,7 @@ export const settingsCopy = {
   customService: "自定义兼容接口",
   encryptedKey: "配置已保存；密钥已在本机加密保存。",
   sessionKey: "配置已保存；密钥仅在本次会话中使用，不会明文落盘。",
-  configSaved: "配置已保存。未选择模型时可先读取模型列表，再保存模型。",
+  configSaved: "配置已保存。可获取模型列表，或测试当前模型的连接。",
   chooseModel: "请保存一个真实模型ID后再测试",
   verificationUsage: (usage: string) => `验证通过。服务返回用量：${usage}；不推测费用。`,
   saveFirst: "请先保存连接与密钥",

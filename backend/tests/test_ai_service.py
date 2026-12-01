@@ -47,6 +47,55 @@ def test_provider_boundaries_and_image_validation():
         validate_image(b"not a real image")
 
 
+def test_official_deepseek_proxy_models_text_and_image(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    client = TestClient(app)
+    provider = client.post("/api/v1/ai/providers", json=dict(name="代理测试", provider="deepseek", protocol="responses",
+        base_url="https://api.deepseek.com", model="deepseek-flash", allow_local_http=False, is_default=True)).json()["data"]
+    prefix = "/api/v1/ai/providers/" + provider["id"]
+    urls = []
+    def handler(request):
+        urls.append(str(request.url))
+        assert request.headers["Authorization"] == "Bearer synthetic-key"
+        if request.method == "GET":
+            return httpx.Response(200, json={"data":[{"id":"deepseek-flash", "input_modalities":["text","image"]}]})
+        payload = json.loads(request.content)
+        assert payload["reasoning"] == {"effort":"none"}
+        content = payload["input"][0]["content"]
+        assert (len(content) == 2) == (len(urls) == 3)
+        if len(content) == 2:
+            assert content[1]["detail"] == "high"
+        return httpx.Response(200, json={"output":[{"content":[{"type":"output_text","text":'{"value":314}'}]}]})
+    original = httpx.Client
+    def transport(**kwargs):
+        assert kwargs["follow_redirects"] is False and kwargs.get("verify", True) is True
+        return original(**kwargs, transport=httpx.MockTransport(handler))
+    monkeypatch.setattr("app.services.ai_service.socket.getaddrinfo", lambda *a, **kw:[(None,None,None,None,("198.18.1.2",443))])
+    monkeypatch.setattr("app.services.ai_service.httpx.Client", transport)
+    for endpoint, body in [("/models", {}), ("/test", {"image":False}), ("/test", {"image":True})]:
+        assert client.post(prefix+"/session-key", json={"api_key":"synthetic-key","secret_scope":provider["secret_scope"]}).is_success
+        result = client.post(prefix+endpoint, json=body)
+        assert result.is_success, result.text
+    assert result.json()["data"]["provider"]["image_verified"]
+    assert urls == ["https://api.deepseek.com/"+p for p in ["models","responses","responses"]]
+
+
+@pytest.mark.parametrize("provider,url,ips", [
+    ("custom","https://api.deepseek.com",["198.18.0.1"]),
+    ("deepseek","https://other.example",["198.19.1.1"]),
+    ("deepseek","https://api.deepseek.com:8443",["198.18.2.1"]),
+    ("deepseek","https://api.deepseek.com/test",["198.18.2.1"]),
+    ("deepseek","https://api.deepseek.com",["198.18.2.1","10.0.0.1"]),
+    ("deepseek","https://api.deepseek.com",["127.0.0.1"]),
+    ("deepseek","https://api.deepseek.com",["169.254.169.254"]),
+])
+def test_synthetic_dns_is_not_a_general_private_network_permission(provider,url,ips):
+    with patch("app.services.ai_service.socket.getaddrinfo", return_value=[(None,None,None,None,(ip,443)) for ip in ips]):
+        with pytest.raises(AppError):
+            validate_url(url, True, resolve_dns=True, provider=provider)
+
+
 def test_keys_are_endpoint_bound_and_env_fallback_is_canonical():
     provider=AIProvider(id="test-provider",provider="openai",protocol="responses",base_url="https://api.openai.com/v1")
     put_session_key(provider.id,"synthetic-secret",provider_scope(provider))
@@ -88,6 +137,19 @@ def test_malformed_upstream_shape_is_a_controlled_error(body):
     with patch('app.services.ai_service.httpx.Client',side_effect=lambda **kwargs: original(**kwargs,transport=httpx.MockTransport(lambda request:httpx.Response(200,json=body)))):
         with pytest.raises(AppError,match='结构化JSON'):
             call_model(provider,'synthetic-key','test',[],{})
+
+
+def test_incomplete_response_is_never_accepted_as_a_partial_ledger():
+    original = httpx.Client
+    body = {"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},
+            "output":[{"content":[{"type":"output_text","text":'{"records":[]}'}]}]}
+    provider = AIProvider(provider="custom",protocol="responses",base_url="http://127.0.0.1:1234",model="test",allow_local_http=True)
+    with patch("app.services.ai_service.httpx.Client",side_effect=lambda **kw: original(**kw,transport=httpx.MockTransport(lambda _:httpx.Response(200,json=body)))):
+        with pytest.raises(AppError,match="输出长度不足"):
+            call_model(provider,"synthetic-key","test",[],{})
+    def fields(domain):
+        return recognition_schema(domain)["properties"]["records"]["items"]["properties"]
+    assert "frequency_unit" not in fields("assets") and "units" not in fields("cashflow")
 
 
 def test_recognition_http_to_preview_and_atomic_commit(monkeypatch, tmp_path):

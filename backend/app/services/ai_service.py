@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.models.ai_import import AIProvider
 
 _session_keys: dict[str, tuple[str, float, str]] = {}
+_PROXY_DNS_RANGE = ipaddress.ip_network("198.18.0.0/15")
 
 
 def provider_scope(provider: AIProvider) -> str:
@@ -47,7 +48,7 @@ def take_key(provider: AIProvider) -> str:
     return key
 
 
-def validate_url(url: str, allow_local_http: bool, *, resolve_dns: bool = False) -> str:
+def validate_url(url: str, allow_local_http: bool, *, resolve_dns: bool = False, provider: str = "") -> str:
     try:
         parts = urlsplit(url)
         parts.port
@@ -59,8 +60,10 @@ def validate_url(url: str, allow_local_http: bool, *, resolve_dns: bool = False)
     if host in ("metadata.google.internal", "metadata", "169.254.169.254"):
         raise AppError(4001, "不允许访问元数据服务")
     addresses = []
+    literal = False
     try:
         addresses = [ipaddress.ip_address(host)]
+        literal = True
     except ValueError:
         if host == "localhost":
             addresses = [ipaddress.ip_address("127.0.0.1")]
@@ -69,11 +72,15 @@ def validate_url(url: str, allow_local_http: bool, *, resolve_dns: bool = False)
                 addresses = [ipaddress.ip_address(entry[4][0]) for entry in socket.getaddrinfo(host, parts.port or 443, type=socket.SOCK_STREAM)]
             except OSError as error:
                 raise AppError(4001, "服务地址DNS解析失败，请检查地址或网络") from error
-    local = bool(addresses) and all(address.is_loopback for address in addresses)
+    local = (literal or host == "localhost") and bool(addresses) and all(address.is_loopback for address in addresses)
     if parts.scheme != "https" and not (parts.scheme == "http" and local and allow_local_http):
         raise AppError(4001, "远程服务必须使用HTTPS；本机HTTP需要明确开启")
-    if any(not address.is_global for address in addresses) and not (local and allow_local_http):
-        raise AppError(4001, "不允许访问私有或特殊网络地址；本机服务需显式开启")
+    # A proxy's synthetic DNS answer is not the TLS identity. Only the fixed
+    # first-party HTTPS origin is eligible; both callers forbid redirects.
+    official = provider == "deepseek" and url.rstrip("/") in ("https://api.deepseek.com", "https://api.deepseek.com/v1")
+    if any(not address.is_global and not (official and address in _PROXY_DNS_RANGE)
+           for address in addresses) and not (local and allow_local_http):
+        raise AppError(4001, "服务地址解析到私有或保留网络，请检查 Base URL 和 DNS/代理；本机选项仅用于回环服务")
     return url.rstrip("/")
 
 
@@ -101,10 +108,19 @@ def test_image() -> bytes:
     return stream.getvalue()
 
 
+def upstream_error(status: int, operation: str) -> AppError:
+    hint = {401: "密钥未通过服务商验证，请核对该服务的 API Key",
+            403: "服务商拒绝访问，请检查账号权限或访问地区",
+            402: "请检查服务商账户余额", 429: "请求受限，请稍后重试"}.get(status)
+    if not hint:
+        hint = "请检查服务地址；也可手动填写模型 ID" if operation == "模型列表" else "请检查模型 ID、协议和输入能力"
+    return AppError(4001, f"{operation}：服务商返回 HTTP {status}，{hint}")
+
+
 def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[str, bytes]], schema: dict, timeout_seconds: int = 120) -> tuple[dict, dict]:
     if provider.model == "__select_model__":
         raise AppError(4001, "请先选择模型并保存配置")
-    base = validate_url(provider.base_url, provider.allow_local_http, resolve_dns=True)
+    base = validate_url(provider.base_url, provider.allow_local_http, resolve_dns=True, provider=provider.provider)
     headers = {"Authorization": f"Bearer {key}"}
     b64images = [(mime, base64.b64encode(content).decode("ascii")) for mime, content in images]
     if provider.protocol == "responses":
@@ -112,6 +128,10 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
         content = [{"type": "input_text", "text": prompt}] + [{"type": "input_image", "image_url": f"data:{mime};base64,{data}"} for mime, data in b64images]
         payload = {"model": provider.model, "input": [{"role": "user", "content": content}], "max_output_tokens": 16000,
                    "text": {"format": {"type": "json_schema", "name": "homefolio_records", "strict": True, "schema": schema}}}
+        if provider.provider == "deepseek" and base in ("https://api.deepseek.com", "https://api.deepseek.com/v1"):
+            payload["reasoning"] = {"effort": "none"}
+            for part in content[1:]:
+                part["detail"] = "high"
     elif provider.protocol == "chat":
         url = base + "/chat/completions"
         content = [{"type": "text", "text": prompt}] + [{"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}} for mime, data in b64images]
@@ -140,7 +160,7 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
                         time.sleep(1)
                         continue
                     if not response.is_success:
-                        raise AppError(4001, f"AI服务返回HTTP {response.status_code}，请检查密钥、模型、协议、额度和图片能力")
+                        raise upstream_error(response.status_code, "模型请求")
                     chunks, size = [], 0
                     for chunk in response.iter_bytes():
                         if time.monotonic() > deadline:
@@ -151,6 +171,10 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
                         chunks.append(chunk)
                     body = json.loads(b"".join(chunks))
             if provider.protocol == "responses":
+                if body.get("status") in ("incomplete", "failed"):
+                    reason = (body.get("incomplete_details") or {}).get("reason")
+                    hint = "输出长度不足，请将资料按账户分批" if reason == "max_output_tokens" else "服务商未完成输出，请检查资料或分批重试"
+                    raise AppError(4001, f"{hint}；不接受部分记录，账本未修改")
                 text = "".join(part.get("text", "") for item in body.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text")
             elif provider.protocol == "chat":
                 text = body["choices"][0]["message"]["content"]
@@ -160,6 +184,8 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
                 text = "".join(part.get("text", "") for part in body.get("content", []) if part.get("type") == "text")
             if len(key) >= 8 and key in text:
                 raise AppError(4001, "服务响应包含敏感凭据，已拒绝保存")
+            if not text.strip():
+                raise AppError(4001, "模型未提供可读的 JSON 正文，请按账户分批重试；账本未修改")
             result = json.loads(text)
             if not isinstance(result, dict):
                 raise ValueError("expected object")
@@ -180,11 +206,15 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
 
 
 def recognition_schema(domain: str) -> dict:
-    properties = {key: {"type": [kind, "null"]} for key, kind in {
+    fields = {
         "name": "string", "currency": "string", "amount_original": "string", "member_id": "integer",
-        "existing_id": "integer", "category_l3_id": "integer", "category_id": "integer", "type": "string",
-        "direction": "string", "frequency_unit": "string", "interval": "integer", "note": "string",
+        "existing_id": "integer", "note": "string",
         "source_file_id": "string", "evidence_text": "string", "account_label": "string", "assumptions": "string",
-        "observed_at": "string", "measurement_kind": "string", "one_off_date": "string"}.items()}
+        "observed_at": "string", "measurement_kind": "string"}
+    if domain == "assets":
+        fields.update(type="string", category_l3_id="integer", security_id="string", units="string", unit_price="string")
+    else:
+        fields.update(direction="string", frequency_unit="string", interval="integer", category_id="integer", one_off_date="string")
+    properties = {key: {"type": [kind, "null"]} for key, kind in fields.items()}
     return {"type": "object", "additionalProperties": False, "properties": {"records": {"type": "array", "items": {
         "type": "object", "additionalProperties": False, "properties": properties, "required": list(properties)}}}, "required": ["records"]}

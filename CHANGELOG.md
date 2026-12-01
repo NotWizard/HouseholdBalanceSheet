@@ -6,6 +6,20 @@
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-01
+
+### Fixed
+
+- 多截图识别按资产或收支提供对应的记录格式，避免无关字段占用输出空间；DeepSeek Responses 提取使用高清图片及非思考模式，未完成的结果不会进入账本。普通持仓同时识别到数量和原币现价时，核对市值并提示数字差异，不自动改价。
+- Use high-detail images and domain-specific formats for multi-image imports. Reserve DeepSeek's output budget for extracted records, reject incomplete results, and flag inconsistent share counts, prices and market values for review.
+
+- 修复官方 DeepSeek HTTPS 在本机代理使用合成 DNS 地址时无法获取模型、验证连接及识别的问题；保留原有密钥绑定、TLS 与重定向限制，设置页只显示当前操作的反馈。
+- Allow official DeepSeek HTTPS requests over synthetic DNS without changing credential scope or weakening protections for custom endpoints. Clear stale provider feedback on retry.
+- AI 资产预检区分按证券与按分类汇总，保留账户组成；拦截冲突行、负市值及未经确认的余额覆盖。增加原币对账、未匹配旧条目和明确排除选项，不改变 CSV 规则。确认控件沿用原生标签与复选框（Modern Web Guidance 1.0.1，Styling Checkboxes）。
+- Separate security and category rollups, retain component evidence, and require review for duplicates, negative positions and balance replacements. Show comparable account totals and unmatched holdings; leave CSV matching unchanged.
+- 键盘回归测试等待收支分类加载完成后再打开录入抽屉，避免将加载中的禁用状态误报为故障。
+- Wait for cash-flow categories before activating the drawer in the keyboard regression test.
+
 ## [0.6.1] - 2026-12-01
 
 ### Added

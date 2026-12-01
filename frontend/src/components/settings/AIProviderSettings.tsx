@@ -116,12 +116,14 @@ export function AIProviderSettings() {
     setMessage('');
     setError('');
   };
+  const clearFeedback = () => { setError(''); setMessage(''); };
   const updateCache = (row: AIProvider) =>
     client.setQueryData<AIProvider[]>(['ai-providers'], (old) => [
       ...(old ?? []).filter((item) => item.id !== row.id),
       row,
     ]);
   const save = useMutation({
+    onMutate: clearFeedback,
     mutationFn: async () => {
       ++selectionVersion.current;
       const row = await saveAIProvider(
@@ -153,6 +155,7 @@ export function AIProviderSettings() {
     },
   });
   const test = useMutation({
+    onMutate: clearFeedback,
     mutationFn: (image: boolean) => {
       if (!saved || saved.model === '__select_model__')
         throw new Error(settingsCopy.chooseModel);
@@ -168,6 +171,7 @@ export function AIProviderSettings() {
     onError: (e) => setError(formatError(e)),
   });
   const discover = useMutation({
+    onMutate: () => { clearFeedback(); setModels([]); },
     mutationFn: () => {
       if (!saved) throw new Error(settingsCopy.saveFirst);
       return discoverAIModels(saved);
@@ -182,6 +186,7 @@ export function AIProviderSettings() {
     onError: (e) => setError(formatError(e)),
   });
   const remove = useMutation({
+    onMutate: clearFeedback,
     mutationFn: deleteAIProvider,
     onSuccess: () => {
       ++selectionVersion.current;
@@ -195,9 +200,9 @@ export function AIProviderSettings() {
   const busy =
     save.isPending || test.isPending || discover.isPending || remove.isPending;
   const dirty =
-    saved &&
+    key.trim().length > 0 || (saved &&
     JSON.stringify(toPayload(saved)) !==
-      JSON.stringify({ ...form, model: form.model || '__select_model__' });
+      JSON.stringify({ ...form, model: form.model || '__select_model__' }));
   return (
     <Card>
       <CardHeader>

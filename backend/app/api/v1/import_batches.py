@@ -14,6 +14,7 @@ from app.core.exceptions import AppError
 from app.core.response import ok
 from app.models.ai_import import ImportBatch, ImportChange
 from app.services.common import get_default_family
+from app.services.ai_asset_review import check_selected_totals
 from app.services.import_batch_service import ImportBatchService, batch_json, _context
 from app.api.v1.imports import _read_upload_within_limit, MAX_CSV_UPLOAD_BYTES
 
@@ -108,8 +109,12 @@ def changes(batch_id: str, db: Session = Depends(get_db)):
 def csv_content(row: ImportBatch, db: Session, indexes: list[int] | None = None) -> str:
     if not row.preview:
         raise AppError(4001, "请先预检")
-    records = [{**item["after"], "holding_id" if row.domain == "assets" else "item_id": item.get("entity_id") or ""}
-               for item in row.preview["rows"] if item["action"] in ("insert", "update", "unchanged") and (indexes is None or item["index"] in indexes)]
+    if row.domain == "assets" and row.source == "ai" and row.status != "committed" and row.preview.get("asset_review_version") != 1:
+        raise AppError(4090, "请重新预检，确认资产覆盖范围后再导出")
+    selected = [item for item in row.preview["rows"] if item["action"] in ("insert", "update", "unchanged") and (indexes is None or item["index"] in indexes)]
+    if row.domain == "assets" and row.source == "ai":
+        check_selected_totals([row.records[item["index"]] for item in selected])
+    records = [{**item["after"], "holding_id" if row.domain == "assets" else "item_id": item.get("entity_id") or ""} for item in selected]
     if indexes is not None and len(records) != len(set(indexes)):
         raise AppError(4001, "导出选择包含无效或待确认行")
     if not records:

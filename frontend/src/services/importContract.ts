@@ -23,7 +23,7 @@ function isPreviewRow(v: unknown, index: number, domain: BatchSummary['domain'],
     !(v.error === null || typeof v.error === 'string') || !optionalRecord(v.before) || !optionalRecord(v.after) ||
     !Array.isArray(v.candidates) || !v.candidates.every((c:unknown) => record(c) && id(c.id) &&
     typeof c.name === 'string' && typeof c.currency === 'string' && decimal(c.amount_original)) ||
-    !(v.difference == null || decimal(v.difference))) return false;
+    !(v.difference == null || decimal(v.difference)) || !(v.coverage_token === undefined || typeof v.coverage_token === 'string')) return false;
   if (v.action === 'error' || v.action === 'needs_confirmation') return true;
   const after = v.after;
   // A committed insert gains its new primary key; unselected inserts still have none.
@@ -44,7 +44,9 @@ export function importBatch(v: unknown, expectedId?: string): ImportBatch {
   if (!record(preview) || typeof preview.base_currency !== 'string' || typeof preview.as_of !== 'string' ||
     !Array.isArray(preview.rows) || preview.rows.length !== v.records.length ||
     !preview.rows.every((row:unknown,i:number) => isPreviewRow(row,i,summary.domain,summary.status === 'committed'))) throw malformed();
-  return {...summary, records:v.records, preview:{base_currency:preview.base_currency,as_of:preview.as_of,rows:preview.rows}};
+  if (preview.unmatched !== undefined && !(Array.isArray(preview.unmatched) && preview.unmatched.every(x => typeof x === 'string'))) throw malformed();
+  return {...summary, records:v.records, preview:{base_currency:preview.base_currency,as_of:preview.as_of,rows:preview.rows,
+    ...(preview.unmatched ? {unmatched:preview.unmatched} : {})}};
 }
 
 export function commitReceipt(v: unknown, batchId: string): CommitReceipt {

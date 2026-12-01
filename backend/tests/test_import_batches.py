@@ -84,7 +84,16 @@ def test_assets_preserve_targets_precision_selection_and_conflicts():
         preview = ImportBatchService.preview_batch(session,batch)
         assert preview["rows"][0]["after"]["target_ratio"] == "23"
         assert Decimal(preview["rows"][0]["difference"]) == 25
-        result = ImportBatchService.commit(session,batch,1,[0],"selected-only")
+        assert preview["rows"][0]["action"] == "needs_confirmation"
+        with pytest.raises(AppError):
+            ImportBatchService.commit(session,batch,1,[0],"not-confirmed")
+        token = preview["rows"][0]["coverage_token"]
+        ImportBatchService.revise(session,batch,[{**batch.records[0],"amount_original":"124","coverage_confirmation":token},batch.records[1]],1)
+        assert ImportBatchService.preview_batch(session,batch)["rows"][0]["action"] == "needs_confirmation"
+        ImportBatchService.revise(session,batch,[{**batch.records[0],"amount_original":"125","coverage_confirmation":token},batch.records[1]],2)
+        preview = ImportBatchService.preview_batch(session,batch)
+        assert preview["rows"][0]["action"] == "update"
+        result = ImportBatchService.commit(session,batch,3,[0],"selected-only")
         session.commit()
         assert result["updated"] == 1 and result["inserted"] == 0
         assert target.amount_original == Decimal(125) and target.target_ratio == Decimal(23)

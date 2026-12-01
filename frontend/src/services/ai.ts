@@ -100,6 +100,7 @@ export type PreviewRow = {
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   difference?: string | null;
+  coverage_token?: string;
   entity_id?: number | null;
   error: string | null;
   evidence: Record<string, unknown>;
@@ -118,7 +119,7 @@ export type ImportBatch = {
   revision: number;
   filename: string;
   records: Record<string, unknown>[];
-  preview: { rows: PreviewRow[]; base_currency: string; as_of: string } | null;
+  preview: { rows: PreviewRow[]; base_currency: string; as_of: string; unmatched?: string[] } | null;
   result: Record<string, unknown> | null;
   error: string | null;
   created_at: string;

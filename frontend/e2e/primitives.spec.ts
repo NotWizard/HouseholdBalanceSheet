@@ -78,6 +78,7 @@ for (const width of [320, 1280]) {
 
     await page.goto('/cashflow');
     const newCashflow = page.getByRole('button', { name: '新增项目' });
+    await expect(newCashflow).toBeEnabled();
     await newCashflow.press('Enter');
     const drawer = page.getByRole('dialog', { name: '新增收支估算' });
     await expect(drawer).toBeVisible();

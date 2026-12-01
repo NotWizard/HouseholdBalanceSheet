@@ -26,6 +26,7 @@ from app.services.fx_service import FXService
 from app.services.holding_service import HoldingService
 from app.services.import_service import ImportApplyResult, _create_import_log, _decode_csv_bytes, _record_import_snapshots
 from app.services.settings_service import SettingsService
+from app.services.ai_asset_review import amount_of, check_selected_totals
 
 
 def asset_record(row: HoldingItem) -> dict:
@@ -136,6 +137,15 @@ class ImportBatchService:
             raise AppError(4001, "草稿记录无效")
         if len(json.dumps(records)) > 8 * 1024 * 1024:
             raise AppError(4001, "草稿过大")
+        if row.source == "ai" and row.domain == "assets":
+            if len(records) != len(row.records):
+                raise AppError(4001, "AI草稿须逐行更正或排除，不能替换来源记录")
+            for original, edited in zip(row.records, records):
+                for field in ("_components", "source_file_id", "account_label", "security_id", "measurement_kind",
+                              "observed_at", "evidence_text", "assumptions", "_needs_confirmation"):
+                    edited[field] = original.get(field)
+                edited["_source_amount"] = original.get("_source_amount", original.get("amount_original"))
+                edited["_source_currency"] = original.get("_source_currency", original.get("currency"))
         row.records, row.preview, row.status = records, None, "draft"
         row.revision += 1
         session.flush()
@@ -150,11 +160,28 @@ class ImportBatchService:
         existing_by_id = {item.id: item for item in existing}
         base = SettingsService.get_settings(session).base_currency
         on = business_today(session)
-        results, seen, rates = [], set(), {}
+        results, seen, rates = [], {}, {}
+        ai_assets = row.source == "ai" and row.domain == "assets"
         for index, original in enumerate(row.records):
             result = {"index": index, "name": str(original.get("name") or ""), "before": None, "after": None,
-                      "action": "error", "error": None, "candidates": [], "evidence": {key: original.get(key) for key in ("source_file_id", "evidence_text", "account_label", "assumptions", "measurement_kind", "observed_at")}}
+                      "action": "error", "error": None, "candidates": [], "evidence": {key: original.get(key) for key in ("source_file_id", "evidence_text", "account_label", "assumptions", "measurement_kind", "observed_at", "security_id")}}
             try:
+                if ai_assets:
+                    result["evidence"].update(source_amount=original.get("_source_amount", original.get("amount_original")),
+                                              source_currency=original.get("_source_currency", original.get("currency")))
+                    if original.get("_components"):
+                        result["evidence"]["components"] = original["_components"]
+                    if original.get("omit") is True:
+                        result.update(action="needs_confirmation", error="已排除，不参与本次写入")
+                        results.append(result)
+                        continue
+                    if original.get("assumptions") == "分类汇总需人工指定目标行，原明细见证据" and not original.get("_components"):
+                        raise ValueError("旧版分类汇总可能沿用首笔证券名称，请重新识别")
+                    if (amount_of({"amount_original":original.get("_source_amount", original.get("amount_original"))}) or 0) < 0:
+                        if not (original.get("type") == "liability" and original.get("evidence_confirmed") is True and (amount_of(original) or 0) > 0):
+                            result.update(action="needs_confirmation", error="来源为负金额，不按正资产写入。可排除；如确属负债，请确认依据、负债分类和正的负债余额。")
+                            results.append(result)
+                            continue
                 if original.get("_error"):
                     raise ValueError(str(original["_error"]))
                 data = _resolve_named_fields(original, row.domain, members, categories)
@@ -186,8 +213,10 @@ class ImportBatchService:
                                                      "amount_original": str(item.amount_original)})
                 if original.get("force_insert") is True:
                     target, ambiguous = None, False
-                if original.get("_needs_confirmation") and not original.get("evidence_confirmed"):
+                if original.get("_needs_confirmation") and original.get("evidence_confirmed") is not True:
                     result["action"], result["error"], ambiguous = "needs_confirmation", "来源口径/日期/重复信息需人工确认", True
+                if ai_assets and original.get("_components") and not (original.get("force_insert") is True or (target_id and confirmed)):
+                    result["action"], result["error"], ambiguous = "needs_confirmation", "请核对汇总组成，明确选择目标条目或新增", True
                 before = (asset_record(target) if row.domain == "assets" else serialize_item(target)) if target else None
                 if target and row.source == "ai" and not original.get("user_edited"):
                     data = {**before, "amount_original": data.get("amount_original"), "currency": data.get("currency")}
@@ -197,6 +226,9 @@ class ImportBatchService:
                     result["action"], result["error"], ambiguous = "needs_confirmation", "币种变化需显式确认", True
                 if data.get("member_id") not in members:
                     raise ValueError("成员不属于当前账本")
+                if ai_assets and (scope := (row.result or {}).get("member_ids")) and (
+                        data.get("member_id") not in scope or (target and target.member_id not in scope)):
+                    raise ValueError("目标条目或成员不属于本次资料范围")
                 if row.domain == "assets":
                     data["target_ratio"] = data.get("target_ratio") if data.get("target_ratio") not in (None, "") else (target.target_ratio if target else 0)
                     payload = HoldingCreate.model_validate(data).model_dump(mode="json")
@@ -210,6 +242,14 @@ class ImportBatchService:
                     leaf = categories[payload["category_l3_id"]]
                     if leaf.type != payload["type"]:
                         raise ValueError("资产分类与类型不一致")
+                    if ai_assets and ((target and (target.amount_original != amount or target.currency != payload["currency"])) or original.get("measurement_kind") == "account_total"):
+                        token = fingerprint([row.id, index, before, *(payload[k] for k in
+                                            ("member_id", "type", "category_l3_id", "name", "amount_original", "currency"))])
+                        result["coverage_token"] = token
+                        if original.get("coverage_confirmation") != token:
+                            result["action"], result["error"], ambiguous = "needs_confirmation", "请确认金额是完整余额，且与已有持仓不重复", True
+                    if ai_assets and original.get("force_insert") is True and matches:
+                        raise ValueError("已有同名同币种条目；分账户新增请先在名称中区分账户")
                     if payload["currency"] not in rates:
                         rate, estimated = FXService.resolve_rate(session, payload["currency"], base, on, allow_refresh=False)
                         rates[payload["currency"]] = {"rate": str(rate), "estimated": estimated}
@@ -221,8 +261,14 @@ class ImportBatchService:
                         raise ValueError("收支分类不匹配或已停用")
                 key = (row.domain, target.id) if target else (row.domain, direction, payload["member_id"], payload["name"], payload[category_key], payload["currency"])
                 if key in seen:
-                    raise ValueError("本批次重复更新同一目标/新增相同条目，请合并")
-                seen.add(key)
+                    msg = "多行指向同一条目。请按标的汇总、按账户区分名称，或明确排除重复行"
+                    if ai_assets:
+                        results[seen[key]].update(action="needs_confirmation", error=msg)
+                        result["action"], result["error"], ambiguous = "needs_confirmation", msg, True
+                    else:
+                        raise ValueError("本批次重复更新同一目标/新增相同条目，请合并")
+                else:
+                    seen[key] = index
                 result.update(before=before, after=payload, entity_id=target.id if target else None,
                               fingerprint=fingerprint(before) if target else fingerprint(None))
                 if not ambiguous:
@@ -237,6 +283,24 @@ class ImportBatchService:
         row.preview = {"rows": results, "base_currency": base, "as_of": on.isoformat(), "rates": rates,
                        "context": fingerprint({"members": members, "categories": {key: (getattr(value, "direction", getattr(value, "type", "")), value.name, getattr(value, "active", True)) for key, value in categories.items()}, "base": base,
                                                "ledger": family.ledger_instance_uuid})}
+        if ai_assets:
+            # Different display names can still identify the same instrument.
+            # Reviewed, explicitly account-qualified ledger lines may remain separate.
+            by_security = {}
+            for entry, raw in zip(results, row.records):
+                if not raw.get("security_id") or raw.get("omit") is True:
+                    continue
+                identity = tuple(str(raw.get(key) or "") for key in ("member_id", "type", "security_id", "currency"))
+                by_security.setdefault(identity, []).append((entry, raw))
+            for group in by_security.values():
+                if len(group) > 1:
+                    for entry, raw in group:
+                        if not (raw.get("user_edited") and (raw.get("match_confirmed") or raw.get("force_insert"))) and entry["action"] != "error":
+                            entry.update(action="needs_confirmation", error="同一证券有多笔观察，请按标的汇总或明确区分账户条目")
+            matched = {r.get("entity_id") for r in results}
+            scope = (row.result or {}).get("member_ids") or {r["member_id"] for r in row.records if isinstance(r.get("member_id"), int)}
+            row.preview.update(asset_review_version=1, unmatched=[f"#{v.id} {v.name} · {v.currency}" for v in existing
+                               if v.member_id in scope and v.id not in matched])
         row.status = "previewed"
         session.flush()
         return row.preview
@@ -254,14 +318,19 @@ class ImportBatchService:
         if not indexes or len(set(indexes)) != len(indexes):
             raise AppError(4001, "请选择有效行，不可重复选择")
         preview = row.preview
+        if row.domain == "assets" and row.source == "ai" and preview.get("asset_review_version") != 1:
+            raise AppError(4090, "请重新预检，确认资产覆盖范围后再提交")
         selected = [item for item in preview["rows"] if item["index"] in indexes]
         if len(selected) != len(indexes) or any(item["action"] not in ("insert", "update", "unchanged") for item in selected):
             raise AppError(4001, "所选行仍存在错误/待确认项")
-        for index in indexes:
-            raw = row.records[index]
-            if raw.get("measurement_kind") == "account_total" and raw.get("account_label"):
-                if any(other != index and row.records[other].get("account_label") == raw["account_label"]
-                       and row.records[other].get("observed_at") == raw.get("observed_at") for other in indexes):
+        if row.domain == "assets" and row.source == "ai":
+            check_selected_totals([row.records[i] for i in indexes])
+        else:
+            for index in indexes:
+                raw = row.records[index]
+                if raw.get("measurement_kind") == "account_total" and raw.get("account_label") and any(
+                    other != index and row.records[other].get("account_label") == raw["account_label"]
+                    and row.records[other].get("observed_at") == raw.get("observed_at") for other in indexes):
                     raise AppError(4001, "同账户总览与明细不可同时提交，请选择一种口径")
         # First write acquires SQLite's writer lock before re-reading entity fingerprints.
         claimed = session.execute(update(ImportBatch).where(ImportBatch.id == row.id, ImportBatch.status == "previewed",

@@ -174,7 +174,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       next.status === 'committed' &&
         Array.isArray(next.result?.selected_indexes)
         ? (next.result.selected_indexes as number[])
-        : (next.preview?.rows.filter(valid).map((row) => row.index) ?? []),
+        : next.source === 'ai' ? [] : (next.preview?.rows.filter(valid).map((row) => row.index) ?? []),
     );
   };
   useEffect(() => {
@@ -681,6 +681,10 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                             label: importsCopy.perAccount,
                           },
                           {
+                            value: 'security',
+                            label: importsCopy.perSecurity,
+                          },
+                          {
                             value: 'category',
                             label: importsCopy.grouped,
                           },
@@ -787,6 +791,17 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                     {batch.preview && (
                       <>
                         <p className="text-sm text-muted-foreground">{importsCopy.previewHelp}</p>
+                        {batch.source === 'ai' && batch.status !== 'committed' && <p className="text-sm">{importsCopy.selectAfterReview}</p>}
+                        {Array.isArray(batch.result?.account_checks) && batch.result.account_checks.length > 0 && (
+                          <details className="text-sm"><summary>{importsCopy.reconcile}</summary>
+                            {batch.result.account_checks.filter((v): v is string => typeof v === 'string').map((line,i) => <p key={i}>{line}</p>)}
+                          </details>
+                        )}
+                        {!!batch.preview.unmatched?.length && (
+                          <details className="text-sm"><summary>{importsCopy.unmatched} · {batch.preview.unmatched.length}</summary>
+                            <p>{batch.preview.unmatched.join('；')}</p>
+                          </details>
+                        )}
                         <div className="flex flex-wrap items-center gap-2">
                           {Object.entries(actions).map(([action, label]) => (
                             <span
@@ -927,6 +942,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                       <details>
                                         <summary className="cursor-pointer text-xs text-muted-foreground">{importsCopy.evidence}</summary>
                                         <p className="mt-2 whitespace-pre-wrap break-words text-xs">
+                                          {row.evidence.source_amount != null && <span className="block">{importsCopy.sourceBalance}{text(row.evidence.account_label)} {text(row.evidence.source_amount)} {text(row.evidence.source_currency)}</span>}
                                           {text(row.evidence.evidence_text) ||
                                             importsCopy.matchingRule}
                                         </p>
@@ -969,7 +985,8 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                               ...row.after,
                                               // Editing an amount must not implicitly accept an AI-guessed ID.
                                               existing_id:
-                                                row.entity_id ?? null,
+                                                batch.records[row.index]._components && !batch.records[row.index].match_confirmed
+                                                  ? null : row.entity_id ?? null,
                                               ...(domain === 'cashflow'
                                                 ? {
                                                     status:
@@ -1317,6 +1334,20 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                 patchRecord('evidence_confirmed', e.target.checked)
               }
             />{importsCopy.confirmEvidence}</label>
+          {editing && batch?.preview?.rows[editing.index]?.coverage_token && (
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox"
+                checked={record.coverage_confirmation === batch.preview.rows[editing.index].coverage_token}
+                onChange={e => patchRecord('coverage_confirmation', e.target.checked ? batch.preview?.rows[editing.index].coverage_token : null)} />
+              {importsCopy.confirmCoverage}
+            </label>
+          )}
+          {batch?.source === 'ai' && domain === 'assets' && (
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={record.omit === true} onChange={e => patchRecord('omit', e.target.checked)} />
+              {importsCopy.omitRow}
+            </label>
+          )}
           <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
             {text(record.evidence_text)} {text(record.assumptions)}
           </p>
