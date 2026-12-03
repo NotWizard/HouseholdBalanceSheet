@@ -1,4 +1,5 @@
 import csv
+from datetime import timedelta
 from io import StringIO
 from typing import Literal
 
@@ -10,6 +11,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.clock import utc_now_naive
 from app.core.exceptions import AppError
 from app.core.response import ok
 from app.models.ai_import import ImportBatch, ImportChange
@@ -43,10 +45,19 @@ class SelectionPayload(BaseModel):
 
 
 @router.get("")
-def list_batches(db: Session = Depends(get_db)):
-    rows = db.scalars(select(ImportBatch).where(ImportBatch.family_id == get_default_family(db).id)
-                      .order_by(ImportBatch.created_at.desc()).limit(100))
-    return ok([{key: value for key, value in batch_json(row).items() if key not in ("records", "preview")} for row in rows])
+def list_batches(source: Literal["csv","ai","manual","agent"] | None = None, pending: bool = False, db: Session = Depends(get_db)):
+    # The queue refreshes while an Agent is working. Do not deserialize every
+    # batch's evidence and full preview merely to paint the list of titles.
+    summary = ("id","domain","source","status","revision","filename","error","result","created_at","updated_at")
+    stmt = select(*(getattr(ImportBatch,key) for key in summary)).where(
+        ImportBatch.family_id == get_default_family(db).id).order_by(ImportBatch.created_at.desc())
+    if source:
+        stmt = stmt.where(ImportBatch.source == source)
+    if pending:
+        stmt = stmt.where(ImportBatch.status.in_(("draft","previewed")), ImportBatch.created_at >= utc_now_naive()-timedelta(days=7))
+    else:
+        stmt = stmt.limit(100)
+    return ok([dict(row) for row in db.execute(stmt).mappings()])
 
 
 @router.post("")
@@ -109,10 +120,12 @@ def changes(batch_id: str, db: Session = Depends(get_db)):
 def csv_content(row: ImportBatch, db: Session, indexes: list[int] | None = None) -> str:
     if not row.preview:
         raise AppError(4001, "请先预检")
-    if row.domain == "assets" and row.source == "ai" and row.status != "committed" and row.preview.get("asset_review_version") != 1:
+    if row.domain == "assets" and row.source in ("ai","agent") and row.status != "committed" and row.preview.get("asset_review_version") != 1:
         raise AppError(4090, "请重新预检，确认资产覆盖范围后再导出")
     selected = [item for item in row.preview["rows"] if item["action"] in ("insert", "update", "unchanged") and (indexes is None or item["index"] in indexes)]
-    if row.domain == "assets" and row.source == "ai":
+    if any(item.get("rollover") for item in selected):
+        raise AppError(4001, "未来生效的替换计划包含两个关联动作，请在应用中确认，不能简化为单行 CSV")
+    if row.domain == "assets" and row.source in ("ai","agent"):
         check_selected_totals([row.records[item["index"]] for item in selected])
     records = [{**item["after"], "holding_id" if row.domain == "assets" else "item_id": item.get("entity_id") or ""} for item in selected]
     if indexes is not None and len(records) != len(set(indexes)):

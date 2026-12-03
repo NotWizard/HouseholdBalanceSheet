@@ -513,7 +513,7 @@ def _validate_package(session: Session, package: dict[str, Any]) -> None:
             try:
                 batch = audit["batch"]
                 identifier = str(UUID(batch["id"]))
-                if identifier in audit_ids or batch["domain"] not in ("assets", "cashflow") or batch["source"] not in ("ai", "csv", "manual"):
+                if identifier in audit_ids or batch["domain"] not in ("assets", "cashflow") or batch["source"] not in ("ai", "csv", "manual", "agent"):
                     raise ValueError("audit")
                 if not isinstance(batch["records"], list) or len(batch["records"]) > 5000 or not all(isinstance(row,dict) for row in batch["records"]) or not isinstance(audit["changes"], list):
                     raise ValueError("audit")

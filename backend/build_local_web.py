@@ -11,6 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from build_desktop import build_pyinstaller_args as desktop_args, normalize_target_arch
+from build_agent import build_agent
 
 NAME = "HomeFolio-Web"
 
@@ -45,6 +46,7 @@ def main() -> int:
         env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(work / "cache")}, check=True,
     )
     shutil.copy2(root / "docs" / "local-web.md", bundle / "README.md")
+    build_agent(root, bundle, work / "agent-client")
     version = json.loads((root / "frontend" / "package.json").read_text(encoding="utf-8"))["version"]
     archive_base = bundle.parent / f"{NAME}-{version}-{bundle.parent.name}"
     archive = Path(shutil.make_archive(str(archive_base), "zip", bundle.parent, NAME))
@@ -54,6 +56,7 @@ def main() -> int:
         executable = Path(temp) / NAME / (f"{NAME}.exe" if sys.platform == "win32" else NAME)
         if sys.platform != "win32":
             executable.chmod(0o755)
+            executable.with_name("homefolio").chmod(0o755)
         subprocess.run([sys.executable, str(root / "backend" / "smoke_local_web.py"), "--executable", str(executable)], check=True)
     print(f"Verified local Web package: {archive}")
     return 0

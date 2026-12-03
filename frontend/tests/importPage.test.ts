@@ -5,11 +5,11 @@ import test from 'node:test';
 
 test('旧版 CSV 仅为资产负债 CSV 页内的显式选项，切回 CSV 默认新版', () => {
   const source = readFileSync(resolve(process.cwd(), 'src/components/import/ImportCenter.tsx'), 'utf8');
-  assert.match(source, /useState<'ai' \| 'csv' \| 'logs'>/);
+  assert.match(source, /\['csv', importsCopy\.csv\]/);
   assert.doesNotMatch(source, /\['legacy',/);
   assert.match(source, /\[legacyCSV, setLegacyCSV\] = useState\(false\)/);
   assert.match(source, /tab === 'csv' && domain === 'assets' && legacyCSV/);
-  assert.match(source, /setTab\(value\);\s+setLegacyCSV\(false\)/);
+  assert.match(source, /setParams\(\{ domain, view:value \}\);[\s\S]{0,120}setLegacyCSV\(false\)/);
   assert.match(source, /legacyCSV \? importsCopy.currentCsv : importsCopy.legacyOption/);
 });
 

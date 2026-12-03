@@ -161,7 +161,7 @@ export function CashflowPage() {
         description={cashflowCopy.description}
         actions={
           <>
-            <Link className={buttonVariants({ variant: 'outline' })} to="/import?domain=cashflow">{cashflowCopy.import}</Link>
+            <Link className={buttonVariants({ variant: 'outline' })} to="/import?domain=cashflow&view=csv">{cashflowCopy.import}</Link>
             <Button
               variant="outline"
               onClick={() => {

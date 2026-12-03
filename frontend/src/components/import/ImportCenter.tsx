@@ -1,4 +1,6 @@
 import { importsCopy } from '../../content/importsCopy';
+import { agentCopy } from '../../content/agentCopy';
+import { AgentDraftQueue } from './AgentDraftQueue';
 import {
   useCallback,
   useEffect,
@@ -80,10 +82,32 @@ function leaves(
 type ImageSource = { file: File; url: string };
 
 export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
+  const [params] = useSearchParams();
+  const id = params.get('batch');
+  return id !== null ? <LinkedAgentDraft key={id} id={id} legacyPanel={legacyPanel}/>
+    : <ImportWorkspace legacyPanel={legacyPanel}/>;
+}
+
+function LinkedAgentDraft({id,legacyPanel}:{id:string;legacyPanel:ReactNode}) {
+  const allowedId = /^[a-zA-Z0-9_-]{1,100}$/.test(id);
+  const linked = useQuery({queryKey:['agent-review',id],queryFn:()=>fetchImportBatch(id),enabled:allowedId,staleTime:0});
+  if (allowedId && linked.data?.source === 'agent' && !linked.isFetching && !linked.isError)
+    return <ImportWorkspace legacyPanel={legacyPanel} linkedDraft={linked.data}/>;
+  return <div className="space-y-4">
+    <PageHeader title={importsCopy.title} description={agentCopy.queueHelp}/>
+    {allowedId && (linked.isLoading || linked.isFetching) ? <p role="status">{agentCopy.loadingDraft}</p>
+      : <p role="alert" className="text-sm text-negative">{linked.isError ? formatError(linked.error) : agentCopy.badLink}</p>}
+    <Link className="text-sm text-primary underline" to="/import">{agentCopy.queueBack}</Link>
+  </div>;
+}
+
+type ImportTab = 'agent' | 'ai' | 'csv' | 'logs';
+function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode; linkedDraft?:ImportBatch }) {
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const domain = params.get('domain') === 'cashflow' ? 'cashflow' : 'assets';
-  const [tab, setTab] = useState<'ai' | 'csv' | 'logs'>('ai');
+  const domain = linkedDraft?.domain ?? (params.get('domain') === 'cashflow' ? 'cashflow' : 'assets');
+  const view = params.get('view');
+  const tab:ImportTab = linkedDraft ? 'agent' : (view === 'csv' || view === 'logs' || view === 'ai' ? view : 'agent');
   const [legacyCSV, setLegacyCSV] = useState(false);
   const [providerId, setProviderId] = useState('');
   const [memberIds, setMemberIds] = useState<number[] | null>(null);
@@ -98,12 +122,12 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   const [images, setImages] = useState<ImageSource[]>([]);
   const urls = useRef(new Set<string>());
   const [csv, setCSV] = useState<File | null>(null);
-  const [activeBatch, setBatch] = useState<ImportBatch | null>(null);
+  const [activeBatch, setBatch] = useState<ImportBatch | null>(linkedDraft ?? null);
   // URL back/forward can change the domain independently of the select.
   // Never offer corrections or confirm buttons for a different workflow.
-  const batch = activeBatch?.domain === domain &&
-    (tab === 'logs' || (tab === 'ai') === (activeBatch.source === 'ai')) ? activeBatch : null;
-  const [selected, setSelected] = useState<number[]>([]);
+  const batch = activeBatch?.domain === domain && (tab === activeBatch.source || (tab === 'csv' && activeBatch.source === 'manual')) ? activeBatch : null;
+  const [selected, setSelected] = useState<number[]>(() => linkedDraft?.status === 'committed' && Array.isArray(linkedDraft.result?.selected_indexes)
+    ? linkedDraft.result.selected_indexes.filter((i):i is number=>Number.isInteger(i)) : []);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState('all');
   const [busy, setBusy] = useState(false);
@@ -174,7 +198,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
       next.status === 'committed' &&
         Array.isArray(next.result?.selected_indexes)
         ? (next.result.selected_indexes as number[])
-        : next.source === 'ai' ? [] : (next.preview?.rows.filter(valid).map((row) => row.index) ?? []),
+        : next.source === 'ai' || next.source === 'agent' ? [] : (next.preview?.rows.filter(valid).map((row) => row.index) ?? []),
     );
   };
   useEffect(() => {
@@ -207,7 +231,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
   }
   function switchDomain(next: string) {
     if (batch?.status === 'recognizing' || busy) return;
-    setParams({ domain: next });
+    setParams({ domain: next, view:tab });
     setLegacyCSV(false);
     setBatch(null);
     setConsent('');
@@ -383,8 +407,9 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
         >
           {(
             [
-              ['ai', importsCopy.ai],
+              ['agent', agentCopy.queue],
               ['csv', importsCopy.csv],
+              ['ai', importsCopy.ai],
               ['logs', importsCopy.logs],
             ] as const
           ).map(([value, label]) => (
@@ -394,7 +419,8 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               aria-pressed={tab === value}
               variant={tab === value ? 'default' : 'outline'}
               onClick={() => {
-                setTab(value);
+                setParams({ domain, view:value });
+                setError(''); setNotice('');
                 setLegacyCSV(false);
               }}
             >
@@ -402,7 +428,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
             </Button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-sm">{importsCopy.domain}<Select
+        {tab !== 'agent' && <label className="flex items-center gap-2 text-sm">{importsCopy.domain}<Select
             aria-label={importsCopy.domain}
             value={domain}
             disabled={busy || batch?.status === 'recognizing'}
@@ -412,7 +438,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               { value: 'cashflow', label: importsCopy.cashflowEstimate },
             ]}
           />
-        </label>
+        </label>}
       </div>
       {error && (
         <p
@@ -481,11 +507,11 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                     disabled={busy}
                     onClick={() =>
                       run(async () => {
+                        if (item.source === 'agent') {setParams({ batch:item.id }); return;}
                         const loaded = await fetchImportBatch(item.id);
-                        setParams({ domain: loaded.domain });
+                        setParams({ domain: loaded.domain, view:loaded.source === 'ai' ? 'ai' : 'csv' });
                         acceptBatch(loaded);
                         setLegacyCSV(false);
-                        setTab(loaded.source === 'ai' ? 'ai' : 'csv');
                       })
                     }
                   >{importsCopy.resume}</Button>
@@ -496,7 +522,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
         </Card>
       ) : (
         <>
-          <Card>
+          {tab === 'agent' ? (linkedDraft ? <Link className="text-sm text-primary underline" to="/import">{agentCopy.queueBack}</Link> : <AgentDraftQueue timezone={settings.data?.timezone}/>) : <Card>
             <CardHeader>
               <CardTitle>
                 {tab === 'ai' ? importsCopy.prepare : importsCopy.uploadCsv}
@@ -732,17 +758,20 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                 </>
               )}
             </CardContent>
-          </Card>
+          </Card>}
           {batch && (
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <CardTitle>
-                    2. {statuses[batch.status] ?? batch.status}
+                    {batch.source === 'agent' ? (batch.status === 'committed' ? agentCopy.receiptTitle : agentCopy.reviewTitle) : '2. ' + (statuses[batch.status] ?? batch.status)}
                   </CardTitle>
                   <span className="text-xs text-muted-foreground">{importsCopy.version}{batch.revision}{importsCopy.batchId}{batch.id.slice(0, 8)}
                   </span>
                 </div>
+                {batch.source === 'agent' && <p className="break-words text-sm text-muted-foreground">
+                  {batch.filename} · {batch.domain === 'cashflow' ? importsCopy.cashflowEstimate : importsCopy.assets}
+                </p>}
               </CardHeader>
               <CardContent className="space-y-4">
                 {progress.isError && (
@@ -791,7 +820,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                     {batch.preview && (
                       <>
                         <p className="text-sm text-muted-foreground">{importsCopy.previewHelp}</p>
-                        {batch.source === 'ai' && batch.status !== 'committed' && <p className="text-sm">{importsCopy.selectAfterReview}</p>}
+                        {(batch.source === 'ai' || batch.source === 'agent') && batch.status !== 'committed' && <p className="text-sm">{importsCopy.selectAfterReview}</p>}
                         {Array.isArray(batch.result?.account_checks) && batch.result.account_checks.length > 0 && (
                           <details className="text-sm"><summary>{importsCopy.reconcile}</summary>
                             {batch.result.account_checks.filter((v): v is string => typeof v === 'string').map((line,i) => <p key={i}>{line}</p>)}
@@ -834,7 +863,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                           />
                           <Button
                             variant="outline"
-                            disabled={busy}
+                            disabled={busy || (batch.source === 'agent' && batch.status === 'committed')}
                             onClick={() =>
                               setSelected(
                                 rows.filter(valid).map((row) => row.index),
@@ -843,7 +872,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                           >{importsCopy.selectValid}</Button>
                           <Button
                             variant="outline"
-                            disabled={busy}
+                            disabled={busy || (batch.source === 'agent' && batch.status === 'committed')}
                             onClick={() => setSelected([])}
                           >{importsCopy.clearSelection}</Button>
                           <span className="text-sm">{importsCopy.selected}{selected.length} / {rows.length}
@@ -878,7 +907,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                       <input
                                         aria-label={importsCopy.rowLabel(row.index + 1, row.name)}
                                         type="checkbox"
-                                        disabled={!valid(row) || busy}
+                                        disabled={!valid(row) || busy || (batch.source === 'agent' && batch.status === 'committed')}
                                         checked={selected.includes(row.index)}
                                         onChange={(e) =>
                                           setSelected((old) =>
@@ -934,6 +963,13 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                           )}
                                         </p>
                                       )}
+                                      {row.cashflow_impact && (['month','week'] as const).map(grain=>{
+                                        const imp=row.cashflow_impact!, values=imp[grain];
+                                        return <p key={grain} className="mt-1 text-xs text-muted-foreground">
+                                          {grain === 'month' ? agentCopy.activeMonth : agentCopy.activeWeek}：{values.before === null ? agentCopy.notAllocated : values.before+' '+(imp.before_currency ?? '')} → {values.after === null ? agentCopy.notAllocated : values.after+' '+imp.after_currency}
+                                        </p>;
+                                      })}
+                                      {row.rollover && <p className="mt-1 max-w-prose text-xs">{agentCopy.rollover(row.rollover.old_effective_to,row.rollover.effective_from)}</p>}
                                     </td>
                                     <td className="max-w-72 p-3">
                                       <p className="text-xs text-negative">
@@ -960,7 +996,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
                                             {candidate.currency}
                                           </p>
                                         ))}
-                                        {!!row.evidence.source_file_id && (
+                                        {batch.source === 'ai' && !!row.evidence.source_file_id && (
                                           <Button
                                             variant="outline"
                                             className="mt-2 h-8 text-xs"
@@ -1342,7 +1378,7 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
               {importsCopy.confirmCoverage}
             </label>
           )}
-          {batch?.source === 'ai' && domain === 'assets' && (
+          {(batch?.source === 'ai' || batch?.source === 'agent') && domain === 'assets' && (
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input type="checkbox" checked={record.omit === true} onChange={e => patchRecord('omit', e.target.checked)} />
               {importsCopy.omitRow}
@@ -1384,6 +1420,13 @@ export function ImportCenter({ legacyPanel }: { legacyPanel: ReactNode }) {
           </p>
         )}
         <p className="text-sm">{importsCopy.commitHelp}</p>
+        {batch?.source === 'agent' && <section aria-label={agentCopy.selectionTitle} className="mt-4 space-y-2 text-sm">
+          <h4 className="font-medium">{agentCopy.selectionTitle} · {importsCopy.version}{batch.revision}</h4>
+          <ul className="space-y-1">{rows.filter(row=>selected.includes(row.index)).map(row=><li key={row.index} className="break-words">
+            {row.name} · {actions[row.action]}：{row.before ? text(row.before.amount_original)+' '+text(row.before.currency) : '—'} → {text(row.after?.amount_original)} {text(row.after?.currency)}
+            {row.rollover && <span className="block text-muted-foreground">{agentCopy.rollover(row.rollover.old_effective_to,row.rollover.effective_from)}</span>}
+          </li>)}</ul>
+        </section>}
       </Dialog>
     </div>
   );

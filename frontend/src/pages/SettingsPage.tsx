@@ -1,4 +1,5 @@
 import { settingsCopy } from '../content/settingsCopy';
+import { AgentConnections } from '../components/settings/AgentConnections';
 import { type ReactNode, useMemo, useState } from 'react';
 import { AppearanceSettings } from '../components/settings/AppearanceSettings';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -145,6 +146,7 @@ export function SettingsPage() {
         title={settingsCopy.title}
         description={settingsCopy.description}
       />
+      <AgentConnections timeZone={settingsQuery.data?.timezone} />
 
       <Card>
         <CardHeader className="pb-2">

@@ -21,7 +21,8 @@ def smoke(command: list[str]) -> None:
     with TemporaryDirectory(prefix="homefolio-web-check-") as temp:
         directory = Path(temp)
         data_dir = directory / "账本 data"
-        env = {**os.environ, "HBS_ENABLE_SCHEDULER": "false", "HBS_ENABLE_BOOTSTRAP_SNAPSHOT": "false"}
+        env = {**os.environ, "HBS_ENABLE_SCHEDULER": "false", "HBS_ENABLE_BOOTSTRAP_SNAPSHOT": "false",
+               "HBS_AGENT_PROFILE_DIR": str(directory / "agent profiles")}
         options = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {}
         args = [*command, "--data-dir", str(data_dir), "--no-browser"]
         state_path = data_dir / ".launcher.lock"
@@ -93,6 +94,21 @@ def smoke(command: list[str]) -> None:
                     assert response.status == 403
             with status(opener, origin + "/api/v1/members", method="POST", body={"name": "Launcher check"}, origin=origin) as response:
                 assert response.status == 200
+            with status(opener, origin + "/api/v1/agent/connections", method="POST",
+                        body={"name": "Package check", "scope": "read"}, origin=origin) as response:
+                assert response.status == 200
+                grant = json.load(response)["data"]
+            connector = [grant["connector_command"], *grant["connector_args_prefix"], "--profile", grant["profile_path"]]
+            if len(command) == 1:  # unpacked distribution, not a source checkout
+                assert Path(connector[0]).parent == Path(command[0]).parent
+                assert not grant["connector_args_prefix"]
+                assert (Path(command[0]).parent / "skills/homefolio/SKILL.md").is_file()
+            def call_agent(action, stdin=None):
+                runner_env = env
+                if len(command) == 1:
+                    runner_env = {**env, "PATH":str(Path(env["SystemRoot"]) / "System32") if sys.platform == "win32" else ""}
+                return subprocess.run([*connector, action], env=runner_env, cwd=directory, input=stdin, capture_output=True, timeout=45)
+            assert call_agent("status").returncode == 0
             second = subprocess.run(args, env=env, capture_output=True, timeout=55)
             assert second.returncode == 0, "Duplicate launch failed"
             assert origin.encode() in second.stdout, "Duplicate launch used a different server"
@@ -120,12 +136,36 @@ def smoke(command: list[str]) -> None:
                 pass
             with status(opener, origin + "/api/v1/members") as response:
                 assert any(member["name"] == "Launcher check" for member in json.load(response)["data"])
+            catalog = call_agent("catalog")
+            assert catalog.returncode == 0 and b"Launcher check" in catalog.stdout
+            # Exercise the shipped executable's binary stdio, not just the Python
+            # module or its CLI. The same check runs on a native Windows runner.
+            frames = [
+                {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25",
+                    "capabilities": {}, "clientInfo": {"name": "package-check", "version": "1"}}},
+                {"method": "notifications/initialized"},
+                {"id": 2, "method": "tools/list"},
+                {"id": 3, "method": "tools/call", "params": {"name": "status", "arguments": {}}},
+            ]
+            stream = b"".join(json.dumps({"jsonrpc": "2.0", **frame}).encode() + b"\n" for frame in frames)
+            mcp = call_agent("mcp", stream)
+            assert mcp.returncode == 0
+            replies = [json.loads(line) for line in mcp.stdout.splitlines()]
+            assert [r["id"] for r in replies] == [1, 2, 3], "stdout must contain only MCP responses"
+            assert replies[0]["result"]["protocolVersion"] == "2025-11-25"
+            offered = {tool["name"] for tool in replies[1]["result"]["tools"]}
+            assert "summary" in offered and "create_draft" not in offered
+            identity = json.loads(replies[2]["result"]["content"][0]["text"])
+            assert identity["ledger_id"] == grant["ledger_id"] and identity["scope"] == "read"
+            with status(opener, origin + "/api/v1/agent/connections/" + grant["id"], method="DELETE", origin=origin) as response:
+                assert response.status == 200
+            assert call_agent("status").returncode != 0, "Revoked connector retained access"
             for path in ("/cashflows/items", "/cashflows/analytics", "/categories?type=asset", "/categories?type=liability", "/holdings"):
                 with status(opener, origin + "/api/v1" + path) as response:
                     assert response.status == 200, path
         finally:
             stop(process)
-    print("PASS: local pages/assets, browser authorization, origin checks, single instance, clean exit and ledger persistence")
+    print("PASS: pages/assets, browser authorization, single instance, ledger persistence, CLI restart/revoke, packaged stdio MCP tools/list + tools/call")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from app.api.v1.snapshots import router as snapshots_router
 from app.api.v1.cashflows import router as cashflows_router
 from app.api.v1.import_batches import router as import_batches_router
 from app.api.v1.ai import router as ai_router
+from app.api.v1.agent import management as agent_management
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(verify_api_token)])
 router.include_router(members_router, prefix="/members", tags=["members"])
@@ -28,3 +29,4 @@ router.include_router(migration_router, prefix="/migration", tags=["migration"])
 router.include_router(cashflows_router, prefix="/cashflows", tags=["cashflows"])
 router.include_router(import_batches_router, prefix="/imports/batches", tags=["import-batches"])
 router.include_router(ai_router, prefix="/ai", tags=["ai"])
+router.include_router(agent_management, prefix="/agent", tags=["agent-connections"])

@@ -24,6 +24,15 @@ function isPreviewRow(v: unknown, index: number, domain: BatchSummary['domain'],
     !Array.isArray(v.candidates) || !v.candidates.every((c:unknown) => record(c) && id(c.id) &&
     typeof c.name === 'string' && typeof c.currency === 'string' && decimal(c.amount_original)) ||
     !(v.difference == null || decimal(v.difference)) || !(v.coverage_token === undefined || typeof v.coverage_token === 'string')) return false;
+  if (v.rollover !== undefined && !(domain === 'cashflow' && record(v.rollover) &&
+    typeof v.rollover.effective_from === 'string' && typeof v.rollover.old_effective_to === 'string')) return false;
+  if (v.cashflow_impact !== undefined) {
+    const imp = v.cashflow_impact, period = (s:unknown) => record(s) &&
+      (s.before === null || decimal(s.before)) && (s.after === null || decimal(s.after));
+    if (!(domain === 'cashflow' && record(imp) && imp.basis === 'original_currency_per_active_period' &&
+      (imp.before_currency === null || typeof imp.before_currency === 'string') && typeof imp.after_currency === 'string' &&
+      period(imp.month) && period(imp.week))) return false;
+  }
   if (v.action === 'error' || v.action === 'needs_confirmation') return true;
   const after = v.after;
   // A committed insert gains its new primary key; unselected inserts still have none.

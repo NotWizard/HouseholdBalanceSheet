@@ -6,6 +6,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 官方支持范围限定为 macOS（Apple Silicon）；Windows 安装包不列入交付、验收或发布要求。
+- Limit official platform support to Apple Silicon macOS; Windows packages are outside delivery, acceptance and release scope.
+
+### Added
+
+- 新增本地 Agent 配对、按范围查询、变更草稿与应用内确认；CLI 和标准输入输出 MCP 共用随包连接器。提供官方 Skill、接入教程与隔离账本验收；原有 CSV、AI 配置和历史批次保留。
+- Add locally paired Agent access, scoped queries, reviewable change drafts and in-app approval. Ship a shared CLI/stdio MCP connector, official Skill, setup guide and isolated acceptance coverage; preserve CSV, existing AI settings and historical batches.
+- 本地 Web ZIP 的解压验收还会通过标准输入输出调用包内 MCP，核对握手、只读工具列表和账本身份。
+- The unpacked local Web ZIP smoke check also exercises the bundled MCP over stdio and verifies negotiation, read-only discovery and ledger identity.
+
 ## [0.6.2] - 2026-12-01
 
 ### Fixed

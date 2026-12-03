@@ -43,6 +43,7 @@ test('AI 设置与预检：失败不残留保存提示，原余额只在核对�
     await page.getByRole('button',{name:'测试连接'}).click();
     await expect(page.getByText(/连接：已验证/)).toBeVisible();
     await page.getByRole('link',{name:'数据导入',exact:true}).click();
+    await page.getByRole('button',{name:'AI 导入更新',exact:true}).click();
     await page.getByLabel('补充说明').fill('该账户余额为17，不代表所有账户');
     await page.getByLabel(/^我确认将以上图片/).check();
     await page.getByRole('button',{name:'生成识别草稿'}).click();

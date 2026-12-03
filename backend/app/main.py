@@ -3,12 +3,15 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi import HTTPException
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 
 from app.api.v1 import router as api_router
+from app.api.v1.agent import tools as agent_router
+from app.services.agent_connections import refresh_origins
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.response import err
@@ -33,6 +36,7 @@ def _status_code_for_app_error(code: int) -> int:
 @asynccontextmanager
 async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
     run_application_startup()
+    refresh_origins()
     try:
         yield
     finally:
@@ -40,6 +44,14 @@ async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
 
 
 app = FastAPI(title="家底儿 · HomeFolio", lifespan=lifespan)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request, exc: HTTPException):
+    if request.url.path.startswith(("/agent/v1/", "/api/v1/agent/")):
+        return JSONResponse(status_code=exc.status_code, content=err(exc.status_code, str(exc.detail)),
+                            headers=exc.headers)
+    return await http_exception_handler(request, exc)
 
 
 @app.exception_handler(RequestValidationError)
@@ -79,6 +91,7 @@ def health() -> dict[str, str]:
 
 
 app.include_router(api_router)
+app.include_router(agent_router)
 
 if settings.app_env == "local-web":
     from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -90,6 +103,7 @@ if settings.app_env == "local-web":
 
 _BACKEND_RESERVED_PREFIXES: tuple[str, ...] = (
     "api",
+    "agent",
     "health",
     "docs",
     "redoc",

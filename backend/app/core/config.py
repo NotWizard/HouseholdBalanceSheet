@@ -29,6 +29,7 @@ class Settings(BaseSettings):
 
     storage_dir: str = "backend/data"
     frontend_dist_dir: str | None = None
+    agent_profile_dir: str | None = None  # e.g. isolated desktop acceptance; defaults to OS user config
 
     # CORS：默认仅允许本机 dev 前端；可通过 HBS_CORS_ORIGINS=逗号分隔列表 覆盖。
     # 留空字符串表示禁用 CORS（适用于桌面打包同源场景）。

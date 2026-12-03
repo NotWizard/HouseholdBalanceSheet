@@ -101,6 +101,8 @@ export type PreviewRow = {
   after: Record<string, unknown> | null;
   difference?: string | null;
   coverage_token?: string;
+  rollover?: {effective_from:string;old_effective_to:string};
+  cashflow_impact?: {basis:'original_currency_per_active_period'; before_currency:string|null; after_currency:string; month:{before:string|null;after:string|null};week:{before:string|null;after:string|null}};
   entity_id?: number | null;
   error: string | null;
   evidence: Record<string, unknown>;
@@ -127,6 +129,9 @@ export type ImportBatch = {
 };
 export const fetchImportBatches = () =>
   getJSON<unknown>('/imports/batches').then(value => rows(value, batchSummary));
+export const fetchPendingAgentDrafts = () =>
+  getJSON<unknown>('/imports/batches?source=agent&pending=true').then(value => rows(value, batchSummary))
+    .then(result => result.filter(row => row.source === 'agent' && ['draft','previewed'].includes(row.status)));
 export const fetchImportBatch = (id: string) =>
   getJSON<unknown>(`/imports/batches/${id}`).then(value => importBatch(value, id));
 export const previewBatch = (id: string) =>

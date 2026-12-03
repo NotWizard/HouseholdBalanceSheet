@@ -1,0 +1,25 @@
+{
+  "host": "codex-cli 0.172.0",
+  "calls": [
+    [
+      "status",
+      "summary",
+      "holdings",
+      "catalog",
+      "create_draft",
+      "holdings"
+    ],
+    [
+      "draft_status",
+      "holdings",
+      "summary"
+    ]
+  ],
+  "approval": "allowlisted synthetic fixture, separate browser actor",
+  "before": 800,
+  "after": 950,
+  "updated": 1,
+  "auditRows": 1,
+  "targetRatio": 20,
+  "sameThread": true
+}

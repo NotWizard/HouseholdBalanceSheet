@@ -2,8 +2,8 @@
 import csv
 import hashlib
 import json
-from datetime import timedelta
-from decimal import Decimal
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from io import StringIO
 from uuid import uuid4
 
@@ -20,7 +20,7 @@ from app.models.holding_item import HoldingItem
 from app.models.member import Member
 from app.schemas.cashflow import CashflowPayload
 from app.schemas.holding import HoldingCreate
-from app.services.cashflow_service import CashflowService, serialize_item
+from app.services.cashflow_service import ANNUAL_COUNTS, CashflowService, serialize_item
 from app.services.common import get_default_family
 from app.services.fx_service import FXService
 from app.services.holding_service import HoldingService
@@ -37,6 +37,35 @@ def asset_record(row: HoldingItem) -> dict:
 
 def fingerprint(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def _cashflow_impact(before, after):
+    def normalized(plan, divisor):
+        if plan is None:
+            return "0.00"
+        if plan["frequency_unit"] == "once":
+            return None
+        value = Decimal(str(plan["amount_original"])) * ANNUAL_COUNTS[plan["frequency_unit"]] / int(plan.get("interval") or 1) / divisor
+        return str(value.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)) if plan.get("status","active") == "active" else "0.00"
+    return {grain:{"before":normalized(before,divisor),"after":normalized(after,divisor)}
+            for grain,divisor in (("month",12),("week",52))} | {"basis":"original_currency_per_active_period", "before_currency":before and before["currency"], "after_currency":after["currency"]}
+
+
+def _has_overlapping_successor(plans, target_id, payload):
+    start = date.fromisoformat(payload["effective_from"])
+    end = date.fromisoformat(payload["effective_to"]) if payload.get("effective_to") else date.max
+    return any(p.id != target_id and p.status != "ended"
+               and all(getattr(p,k) == payload[k] for k in ("name","member_id","category_id","currency","direction"))
+               and (p.effective_to or date.max) >= start and (p.effective_from or date.min) <= end for p in plans)
+
+
+def _guarded_agent_draft_update(session, row, values):
+    changed = session.execute(update(ImportBatch).where(
+        ImportBatch.id == row.id, ImportBatch.revision == row.revision,
+        ImportBatch.status.in_(("draft","previewed"))).values(**values).execution_options(synchronize_session=False))
+    if changed.rowcount != 1:
+        raise AppError(4090, "草稿已被更正或提交，请重新打开")
+    session.expire(row)
 
 
 def batch_json(row: ImportBatch) -> dict:
@@ -104,7 +133,7 @@ class ImportBatchService:
 
     @staticmethod
     def create(session: Session, domain: str, source: str, records: list, filename: str = "") -> ImportBatch:
-        if domain not in ("assets", "cashflow") or source not in ("csv", "ai", "manual"):
+        if domain not in ("assets", "cashflow") or source not in ("csv", "ai", "manual","agent"):
             raise AppError(4001, "导入领域或来源无效")
         if not records or len(records) > 5000 or not all(isinstance(row, dict) for row in records):
             raise AppError(4001, "请提供1至5000条记录")
@@ -137,7 +166,7 @@ class ImportBatchService:
             raise AppError(4001, "草稿记录无效")
         if len(json.dumps(records)) > 8 * 1024 * 1024:
             raise AppError(4001, "草稿过大")
-        if row.source == "ai" and row.domain == "assets":
+        if row.source in ("ai","agent") and row.domain == "assets":
             if len(records) != len(row.records):
                 raise AppError(4001, "AI草稿须逐行更正或排除，不能替换来源记录")
             for original, edited in zip(row.records, records):
@@ -146,6 +175,9 @@ class ImportBatchService:
                     edited[field] = original.get(field)
                 edited["_source_amount"] = original.get("_source_amount", original.get("amount_original"))
                 edited["_source_currency"] = original.get("_source_currency", original.get("currency"))
+        if row.source == "agent":
+            _guarded_agent_draft_update(session, row, {"records":records, "preview":None, "status":"draft","revision":revision+1})
+            return
         row.records, row.preview, row.status = records, None, "draft"
         row.revision += 1
         session.flush()
@@ -161,7 +193,8 @@ class ImportBatchService:
         base = SettingsService.get_settings(session).base_currency
         on = business_today(session)
         results, seen, rates = [], {}, {}
-        ai_assets = row.source == "ai" and row.domain == "assets"
+        ai_assets = row.source in ("ai","agent") and row.domain == "assets"
+        previous_preview = row.preview
         for index, original in enumerate(row.records):
             result = {"index": index, "name": str(original.get("name") or ""), "before": None, "after": None,
                       "action": "error", "error": None, "candidates": [], "evidence": {key: original.get(key) for key in ("source_file_id", "evidence_text", "account_label", "assumptions", "measurement_kind", "observed_at", "security_id")}}
@@ -202,6 +235,8 @@ class ImportBatchService:
                 if not confirmed:
                     target = matches[0] if len(matches) == 1 else None
                 ambiguous = not confirmed and (len(matches) > 1 or (not matches and (same_name or target_id)))
+                if row.source == "agent" and not confirmed and target_id and target and target.id != target_id:
+                    ambiguous = True
                 if ambiguous:
                     result["action"] = "needs_confirmation"
                     result["error"] = "存在同名/不同分类币种候选，请确认目标或明确新增"
@@ -218,10 +253,12 @@ class ImportBatchService:
                 if ai_assets and original.get("_components") and not (original.get("force_insert") is True or (target_id and confirmed)):
                     result["action"], result["error"], ambiguous = "needs_confirmation", "请核对汇总组成，明确选择目标条目或新增", True
                 before = (asset_record(target) if row.domain == "assets" else serialize_item(target)) if target else None
-                if target and row.source == "ai" and not original.get("user_edited"):
+                if target and row.source in ("ai","agent") and not original.get("user_edited"):
                     data = {**before, "amount_original": data.get("amount_original"), "currency": data.get("currency")}
                     if row.domain == "cashflow":
                         data.update({key: original.get(key) if original.get(key) is not None else before[key] for key in ("frequency_unit", "interval")})
+                        if row.source == "agent":
+                            data.update({key:original[key] for key in ("effective_from","effective_to","one_off_date","note","status") if key in original})
                 if target and target.currency != str(data.get("currency")).upper() and not original.get("currency_change_confirmed"):
                     result["action"], result["error"], ambiguous = "needs_confirmation", "币种变化需显式确认", True
                 if data.get("member_id") not in members:
@@ -259,6 +296,17 @@ class ImportBatchService:
                     category = categories.get(payload["category_id"])
                     if not category or category.direction != payload["direction"] or (not category.active and (not target or target.category_id != category.id)):
                         raise ValueError("收支分类不匹配或已停用")
+                    if row.source == "agent":
+                        result["cashflow_impact"] = _cashflow_impact(before, payload)
+                        start = payload.get("effective_from")
+                        if (target and start and start > on.isoformat()
+                                and (not before.get("effective_from") or start > before["effective_from"])):
+                            # Keep the existing plan (including today's estimate); only the
+                            # successor takes the new rate. Both mutations share one transaction.
+                            cutoff = (date.fromisoformat(start)-timedelta(days=1)).isoformat()
+                            if _has_overlapping_successor(existing,target.id,payload):
+                                raise ValueError("相同计划在新生效区间已有条目，请明确选择该条目")
+                            result["rollover"] = {"effective_from":start, "old_effective_to":min(before.get("effective_to") or cutoff,cutoff)}
                 key = (row.domain, target.id) if target else (row.domain, direction, payload["member_id"], payload["name"], payload[category_key], payload["currency"])
                 if key in seen:
                     msg = "多行指向同一条目。请按标的汇总、按账户区分名称，或明确排除重复行"
@@ -280,7 +328,7 @@ class ImportBatchService:
             except (ValueError, KeyError, TypeError, ValidationError, AppError, ArithmeticError) as error:
                 result["action"], result["error"] = "error", error.message if isinstance(error, AppError) else str(error)[:1000]
             results.append(result)
-        row.preview = {"rows": results, "base_currency": base, "as_of": on.isoformat(), "rates": rates,
+        preview = {"rows": results, "base_currency": base, "as_of": on.isoformat(), "rates": rates,
                        "context": fingerprint({"members": members, "categories": {key: (getattr(value, "direction", getattr(value, "type", "")), value.name, getattr(value, "active", True)) for key, value in categories.items()}, "base": base,
                                                "ledger": family.ledger_instance_uuid})}
         if ai_assets:
@@ -299,8 +347,13 @@ class ImportBatchService:
                             entry.update(action="needs_confirmation", error="同一证券有多笔观察，请按标的汇总或明确区分账户条目")
             matched = {r.get("entity_id") for r in results}
             scope = (row.result or {}).get("member_ids") or {r["member_id"] for r in row.records if isinstance(r.get("member_id"), int)}
-            row.preview.update(asset_review_version=1, unmatched=[f"#{v.id} {v.name} · {v.currency}" for v in existing
+            preview.update(asset_review_version=1, unmatched=[f"#{v.id} {v.name} · {v.currency}" for v in existing
                                if v.member_id in scope and v.id not in matched])
+        if row.source == "agent":
+            next_revision = row.revision + int(previous_preview is not None and previous_preview != preview)
+            _guarded_agent_draft_update(session, row, {"preview":preview,"status":"previewed","revision":next_revision})
+            return row.preview
+        row.preview = preview
         row.status = "previewed"
         session.flush()
         return row.preview
@@ -318,12 +371,12 @@ class ImportBatchService:
         if not indexes or len(set(indexes)) != len(indexes):
             raise AppError(4001, "请选择有效行，不可重复选择")
         preview = row.preview
-        if row.domain == "assets" and row.source == "ai" and preview.get("asset_review_version") != 1:
+        if row.domain == "assets" and row.source in ("ai","agent") and preview.get("asset_review_version") != 1:
             raise AppError(4090, "请重新预检，确认资产覆盖范围后再提交")
         selected = [item for item in preview["rows"] if item["index"] in indexes]
         if len(selected) != len(indexes) or any(item["action"] not in ("insert", "update", "unchanged") for item in selected):
             raise AppError(4001, "所选行仍存在错误/待确认项")
-        if row.domain == "assets" and row.source == "ai":
+        if row.domain == "assets" and row.source in ("ai","agent"):
             check_selected_totals([row.records[i] for i in indexes])
         else:
             for index in indexes:
@@ -349,6 +402,8 @@ class ImportBatchService:
             before = (asset_record(target) if row.domain == "assets" else serialize_item(target)) if target else None
             if fingerprint(before) != item["fingerprint"]:
                 raise AppError(4090, "账本在预检后发生变更，请重新预检")
+            if item.get("rollover") and _has_overlapping_successor(existing, target.id, item["after"]):
+                raise AppError(4090, "预检后出现重叠的未来计划，请重新预检")
             if item["action"] == "insert":
                 field = "category_l3_id" if row.domain == "assets" else "category_id"
                 payload = item["after"]
@@ -356,6 +411,7 @@ class ImportBatchService:
                        getattr(candidate, field) == payload[field] and candidate.currency == payload["currency"] for candidate in existing):
                     raise AppError(4090, "预检后已新增同名条目，请重新预检")
         inserted = updated = 0
+        rollovers = []
         for item in selected:
             if item["action"] == "unchanged":
                 continue
@@ -368,7 +424,17 @@ class ImportBatchService:
                     entity = HoldingService.create_holding(session, dict(payload), source="csv", refresh_snapshots=False, prefetched_fx_rate=rate)
                 after = asset_record(entity)
             else:
-                entity = CashflowService.save(session, payload, entity_id, source=row.source)
+                if item.get("rollover"):
+                    old = CashflowService.get(session, entity_id)
+                    old.effective_to = date.fromisoformat(item["rollover"]["old_effective_to"])
+                    session.flush()
+                    session.add(ImportChange(batch_id=row.id, domain=row.domain, entity_id=entity_id, before=item["before"],
+                                             after=serialize_item(old), evidence=item["evidence"]))
+                    entity = CashflowService.save(session, payload, source=row.source)
+                    rollovers.append({"previous_id":entity_id,"successor_id":entity.id,**item["rollover"]})
+                    item = dict(item, before=None)
+                else:
+                    entity = CashflowService.save(session, payload, entity_id, source=row.source)
                 after = serialize_item(entity)
             session.add(ImportChange(batch_id=row.id, domain=row.domain, entity_id=entity.id, before=item["before"], after=after,
                                      evidence=item["evidence"]))
@@ -383,5 +449,7 @@ class ImportBatchService:
         row.preview = {**preview, "rows": [dict(item) for item in preview["rows"]]}
         row.result = {**(row.result or {}), "import_id": log.id, "inserted": inserted, "updated": updated, "skipped": len(selected) - inserted - updated,
                       "domain": row.domain, "batch_id": row.id, "selected_indexes": indexes}
+        if rollovers:
+            row.result = {**row.result, "rollovers":rollovers}
         session.flush()
         return row.result

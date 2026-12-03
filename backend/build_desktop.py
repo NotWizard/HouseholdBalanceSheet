@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 import os
+from build_agent import build_agent
 
 DESKTOP_EXECUTABLE_NAME = "hbs-backend"
 ARCH_ALIASES = {
@@ -175,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         PyInstaller.__main__.run(build_pyinstaller_args(project_root, target_arch))
+        build_agent(project_root, paths.bundle_dir, paths.work_dir / "agent-client")
     finally:
         os.environ.clear()
         os.environ.update(original_environment)
