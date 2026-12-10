@@ -4,6 +4,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Coins } from 'lucide-react';
 
 import { Badge } from '../ui/badge';
+import { FormattedAmount } from '../ui/FormattedAmount';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import type { CurrencyOverviewDetail, CurrencySummary } from '../../services/analytics';
@@ -67,24 +68,24 @@ export function CurrencyAnalyticsSection({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid gap-3 min-[420px]:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           title={analysisCopy.asset}
           value={formatCurrency(selectedSummary.total_asset, selectedSummary.currency)}
           delta={analysisCopy.assetsInCurrency}
-          color="hsl(var(--primary))"
+          color="bg-primary"
         />
         <MetricCard
           title={analysisCopy.debt}
           value={formatCurrency(selectedSummary.total_liability, selectedSummary.currency)}
           delta={analysisCopy.debtsInCurrency}
-          color="hsl(var(--negative))"
+          color="bg-negative"
         />
         <MetricCard
           title={analysisCopy.net}
           value={formatCurrency(selectedSummary.net_asset, selectedSummary.currency)}
           delta={analysisCopy.currencyNet}
-          color="hsl(var(--positive))"
+          color="bg-positive"
         />
         <MetricCard
           title={analysisCopy.itemCount}
@@ -255,16 +256,14 @@ function MetricCard({
   color?: string;
 }) {
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="break-words text-lg font-semibold tabular-nums md:text-2xl" style={{ color }}>{value}</p>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {delta}
-        </p>
-      </CardContent>
+    <Card className="space-y-3 p-4">
+      <CardTitle className="flex items-center gap-2 text-sm">
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${color ?? 'bg-muted-foreground'}`} />{title}
+      </CardTitle>
+      <div className="ledger-well space-y-1.5 px-3 py-3">
+        <FormattedAmount value={value} className="block text-xl tracking-tight md:text-2xl" />
+        <p className="text-xs text-muted-foreground">{delta}</p>
+      </div>
     </Card>
   );
 }

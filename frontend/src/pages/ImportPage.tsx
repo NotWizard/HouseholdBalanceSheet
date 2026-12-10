@@ -127,9 +127,9 @@ function LegacyCSVImportPanel() {
           <CardTitle className="text-sm">{importsCopy.uploadPreview}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="rounded-xl border border-dashed bg-secondary/45 p-5">
-            <label htmlFor="legacy-csv" className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-              <UploadCloud className="h-4 w-4" />{importsCopy.chooseLegacyFile}</label>
+          <div className="ledger-upload-well bg-hatch-subtle rounded-xl border border-dashed border-input bg-surface-subtle p-4">
+            <label htmlFor="legacy-csv" className="mb-3 flex items-center gap-2.5 text-sm font-semibold">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border/70 bg-card text-accent-foreground"><UploadCloud aria-hidden="true" size={17} /></span>{importsCopy.chooseLegacyFile}</label>
             <Input
               id="legacy-csv"
               disabled={commitMutation.isPending}

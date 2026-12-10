@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { cn } from '../../lib/cn';
 
@@ -8,7 +10,7 @@ export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
       ref={ref}
       className={cn(
         // 设计图风格：圆角 2xl + 极浅边线 + 柔和投影 + 纯白底
-        'min-w-0 rounded-2xl border border-border/60 bg-card text-card-foreground shadow-card',
+        'min-w-0 rounded-2xl border border-border/70 bg-card text-card-foreground shadow-card',
         className
       )}
       {...props}
@@ -28,7 +30,7 @@ export const CardTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttribut
   ({ className, ...props }, ref) => (
     <h3
       ref={ref}
-      className={cn('text-base font-semibold tracking-tight text-foreground', className)}
+      className={cn('text-base font-bold leading-snug tracking-tight text-foreground', className)}
       {...props}
     />
   )
@@ -48,3 +50,10 @@ export const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes
   )
 );
 CardContent.displayName = 'CardContent';
+
+export function CardActionLink({ to, label }: { to: string; label: string }) {
+  return <Link to={to} aria-label={label} title={label}
+    className="ledger-control grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground">
+    <ArrowUpRight size={16} strokeWidth={1.85} aria-hidden="true" />
+  </Link>;
+}

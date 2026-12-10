@@ -210,14 +210,14 @@ export function AIProviderSettings() {
         <p className="text-sm text-muted-foreground">{settingsCopy.aiDescription}</p>
       </CardHeader>
       <CardContent>
-        <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-          <div className="space-y-2">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)]">
+          <div className="ledger-well self-start space-y-2 p-3">
             {query.data?.map((row) => (
               <button
                 key={row.id}
                 disabled={busy}
                 aria-pressed={selected === row.id}
-                className={`w-full rounded-xl border p-3 text-left ${selected === row.id ? 'border-primary bg-primary/5' : 'bg-card'}`}
+                className={`ledger-control w-full rounded-xl border p-3 text-left ${selected === row.id ? 'border-primary/50 bg-accent' : 'border-border/70 bg-card hover:bg-surface-strong'}`}
                 onClick={() => choose(row)}
               >
                 <strong className="block text-sm">
@@ -251,7 +251,7 @@ export function AIProviderSettings() {
             ) : null}
           </div>
           <form
-            className="space-y-4"
+            className="min-w-0 space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (!busy) save.mutate();

@@ -4,5 +4,5 @@
 
 * { @apply border-border; }
 html, body, #root { min-height: 100%; }
-body { @apply m-0 bg-background text-foreground antialiased; }
+body { @apply m-0 bg-background font-sans text-foreground antialiased; }
 h1, h2, h3, h4 { letter-spacing: -.01em; }

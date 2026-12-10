@@ -1,9 +1,25 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const require = createRequire(import.meta.url);
+
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? './' : '/',
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'homefolio-font-notices',
+    apply: 'build',
+    generateBundle() {
+      for (const family of ['plus-jakarta-sans', 'jetbrains-mono']) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `licenses/${family}-OFL.txt`,
+          source: readFileSync(require.resolve(`@fontsource-variable/${family}/LICENSE`), 'utf8'),
+        });
+      }
+    },
+  }],
   server: {
     host: '127.0.0.1',
     port: 5173,
@@ -29,6 +45,12 @@ export default defineConfig(({ command }) => ({
           }
           if (id.includes('/node_modules/lucide-react/')) {
             return 'icons-vendor';
+          }
+          if (/\/node_modules\/(?:motion(?:-dom|-utils)?|framer-motion)\//.test(id)) {
+            return 'motion-vendor';
+          }
+          if (id.endsWith('/node_modules/three/build/three.core.js')) {
+            return 'three-core';
           }
           if (
             id.includes('/node_modules/@tanstack/react-query/') ||

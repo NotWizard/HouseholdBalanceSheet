@@ -51,7 +51,7 @@ export function DesktopUpdateSettingsCard({ timeZone }: {timeZone?: string}) {
             {getDesktopUpdateSettingsButtonLabel(state)}
           </Button>
         </div>
-        {status === 'available' && <div className="space-y-1 break-words rounded-lg border p-4">
+        {status === 'available' && <div className="ledger-well space-y-1 break-words p-4">
           <p className="font-medium">{state?.releaseTitle ?? updateCopy.release(formatVersion(state?.latestVersion))}</p>
           {published && <p className="text-sm text-muted-foreground">{updateCopy.published} {published}</p>}
           {state?.releaseUrl && <a className="inline-flex items-center gap-1 text-sm text-primary underline"

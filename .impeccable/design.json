@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T00:44:00+08:00",
+  "title": "Design System: 家底儿 · HomeFolio",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Asset Cobalt",
+        "canonical": "hsl(221.21 83.19% 53.33%)",
+        "tonalRamp": ["#0a193d", "#132f73", "#1d4ed8", "#2563eb", "#4f83f1", "#7da6f6", "#b8d0fb", "#ebf2fe"]
+      },
+      "positive": {
+        "role": "secondary",
+        "displayName": "Net Emerald",
+        "canonical": "hsl(158.23 75.61% 32.16%)",
+        "tonalRamp": ["#052e20", "#0a5239", "#0f7653", "#149063", "#2eb886", "#5ed4a8", "#a4ebd0", "#e6faf2"]
+      },
+      "negative": {
+        "role": "tertiary",
+        "displayName": "Liability Rose",
+        "canonical": "hsl(347.14 77.12% 46.27%)",
+        "tonalRamp": ["#3b0714", "#6e0f25", "#a31535", "#d11b42", "#e84869", "#f47b94", "#fab4c3", "#fdecef"]
+      },
+      "rail-light": {
+        "role": "neutral",
+        "displayName": "Optical Mist Tray",
+        "canonical": "hsl(220 30% 96.08%)",
+        "tonalRamp": ["#111827", "#273244", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e5eaf2", "#f2f4f8"]
+      },
+      "card-dark": {
+        "role": "neutral",
+        "displayName": "Precision Vault Obsidian",
+        "canonical": "hsl(221.54 27.66% 9.22%)",
+        "tonalRamp": ["#07090d", "#0b0d12", "#11151e", "#171c28", "#232a3b", "#39445c", "#6c7a96", "#cbd5e1"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Net Worth Display", "purpose": "Overview hero net worth headline with muted currency affix and fraction." },
+      "headline": { "displayName": "Page Headline", "purpose": "Primary H1 page titles in PageHeader." },
+      "title": { "displayName": "Card Title", "purpose": "Bento module and chart card headings." },
+      "body": { "displayName": "UI Body", "purpose": "Table cells, forms, and helper descriptions." },
+      "label": { "displayName": "Micro Label", "purpose": "Nav group captions, table column headers, and badges." },
+      "mono": { "displayName": "Tabular Mono", "purpose": "Aligned figures, rates, and gauge readouts." }
+    },
+    "shadows": [
+      { "name": "card-light", "value": "0 1px 2px rgb(15 23 42 / 0.035), 0 8px 22px -15px rgb(15 23 42 / 0.22)", "purpose": "Soft ambient lift for light-mode cards." },
+      { "name": "card-dark", "value": "inset 0 1px 0 rgb(255 255 255 / 0.075), 0 12px 30px -17px rgb(0 0 0 / 0.78)", "purpose": "Top specular rim + deep elevation on obsidian surfaces." },
+      { "name": "button-primary", "value": "inset 0 1px 0 rgb(255 255 255 / 0.18), 0 2px 4px rgb(15 23 42 / 0.12)", "purpose": "Subtle specular highlight for primary CTAs." },
+      { "name": "shell", "value": "0 12px 40px -26px rgb(26 44 76 / 0.22)", "purpose": "Gentle separation for the framed desktop workspace canvas." }
+    ],
+    "motion": [
+      { "name": "sidebar-collapse", "value": "200ms cubic-bezier(0.2, 0.78, 0.35, 1)", "purpose": "Desktop rail width transition (236px <-> 72px)." },
+      { "name": "active-pill-spring", "value": "spring(stiffness: 470, damping: 39)", "purpose": "Motion layoutId transition for active sidebar and segmented tab pills." },
+      { "name": "control-hover", "value": "150ms ease", "purpose": "Tactile border, surface, and icon state transitions." }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "320px" },
+      { "name": "tablet", "value": "768px" },
+      { "name": "desktop-settings", "value": "1024px" },
+      { "name": "wide", "value": "1440px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action button with subtle top highlight sheen and hover depth.",
+      "html": "<button class=\"ds-btn-primary\">+ 录入资产负债</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border: none; border-radius: 10px; background: linear-gradient(180deg, rgba(255,255,255,0.06), transparent 70%), hsl(221.21 83.19% 53.33%); color: #ffffff; font-size: 14px; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 2px 4px rgba(15,23,42,0.12); cursor: pointer; transition: box-shadow 150ms ease, filter 150ms ease; } .ds-btn-primary:hover { filter: brightness(1.04); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 4px 10px rgba(37,99,235,0.28); } .ds-btn-primary:focus-visible { outline: 2px solid hsl(221.21 83.19% 53.33%); outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action or filter button with whisper hairline border.",
+      "html": "<button class=\"ds-btn-outline\">导出迁移包</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 14px; border: 1px solid hsl(220 20% 89%); border-radius: 10px; background: #ffffff; color: hsl(222.22 47.37% 11.18%); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; } .ds-btn-outline:hover { background: hsl(220 31.03% 94.31%); } .ds-btn-outline:focus-visible { outline: 2px solid hsl(221.21 83.19% 53.33%); outline-offset: 2px; }"
+    },
+    {
+      "name": "Bento Card with Inner Well",
+      "kind": "card",
+      "refersTo": "card-default",
+      "description": "Floating card container pairing whisper border, soft ambient lift, and nested inner well.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-hd\"><span>家庭净资产</span><span class=\"ds-chip\">+0.20%</span></div><div class=\"ds-well\">总资产 ¥3,409,060.00</div></div>",
+      "css": ".ds-card { border-radius: 16px; border: 1px solid rgba(203,213,225,0.7); background: #ffffff; padding: 20px; box-shadow: 0 1px 2px rgba(15,23,42,0.035), 0 8px 22px -15px rgba(15,23,42,0.22); } .ds-card-hd { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; color: #0f172a; margin-bottom: 12px; } .ds-chip { padding: 3px 9px; border-radius: 9999px; background: hsl(154 68% 94%); color: hsl(158 77% 24%); font-size: 12px; font-weight: 600; } .ds-well { border-radius: 12px; border: 1px solid rgba(203,213,225,0.7); background: hsl(225 33.33% 97.65%); padding: 12px 14px; font-size: 13px; font-variant-numeric: tabular-nums; color: #0f172a; }"
+    },
+    {
+      "name": "Segmented View Control",
+      "kind": "nav",
+      "refersTo": "nav-active",
+      "description": "Recessed horizontal segmented switcher for Analytics views and Import modes.",
+      "html": "<div class=\"ds-seg\"><span class=\"ds-seg-item\">整体概览</span><span class=\"ds-seg-item ds-seg-active\">币种总览</span><span class=\"ds-seg-item\">现金流</span></div>",
+      "css": ".ds-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(235,238,245,0.85); } .ds-seg-item { padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: hsl(217.06 15.32% 43.53%); cursor: pointer; } .ds-seg-active { background: #ffffff; color: #0f172a; box-shadow: 0 1px 2px rgba(15,23,42,0.06), 0 0 0 1px rgba(203,213,225,0.65); }"
+    },
+    {
+      "name": "Member Identity Chip",
+      "kind": "chip",
+      "description": "Multi-select member filter pill with deterministic low-saturation dot and soft active state.",
+      "html": "<button class=\"ds-member-chip\"><span class=\"ds-dot\"></span>林乔</button>",
+      "css": ".ds-member-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9999px; border: 1px solid rgba(37,99,235,0.33); background: hsl(221 85% 95%); color: hsl(221 79% 37%); font-size: 13px; font-weight: 600; cursor: pointer; } .ds-dot { width: 8px; height: 8px; border-radius: 9999px; background: #10b981; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Equal-height form input matching Select and SearchableSelect geometry.",
+      "html": "<input class=\"ds-input\" placeholder=\"搜索名称、成员、币种\" />",
+      "css": ".ds-input { height: 40px; width: 240px; padding: 8px 12px; border-radius: 12px; border: 1px solid hsl(220 20% 89%); background: #ffffff; color: #0f172a; font-size: 14px; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-input:focus-visible { outline: 2px solid hsl(221.21 83.19% 53.33%); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Optical Prism in Daylight, Precision Vault at Night",
+    "overview": "HomeFolio is designed as a quiet, sovereign desktop wealth studio for local-first household balance-sheet management. Rather than enclosing uniform widgets in heavy enterprise admin boxes, the workspace uses a recessed outer navigation tray paired with a framed inner canvas, whisper-quiet hairline borders, nested inner wells, and disciplined asymmetric Bento pacing.",
+    "keyCharacteristics": [
+      "Dual-layer framed desktop shell (236px expanded <-> 72px collapsed icon rail) with generous Bento gutters.",
+      "Strict offline & Electron CSP compliance: all typography (Plus Jakarta Sans Variable and JetBrains Mono Variable) is locally self-hosted via Fontsource.",
+      "Financial figures use lining-nums tabular-nums with muted currency affixes and fractional decimals (FormattedAmount).",
+      "Subtle 45° diagonal hatch tracks (.bg-hatch-subtle) give gauges, allocation bars, and upload dropzones tactile precision."
+    ],
+    "rules": [
+      { "name": "The Semantic Clarity Rule", "body": "Blue encodes Assets/Income, Emerald encodes Net Worth/Surplus, and Rose encodes Liabilities/Expenses consistently across KPIs, badges, progress bars, and all 6 ECharts views.", "section": "colors" },
+      { "name": "The Quiet Chrome Rule", "body": "Navigation chrome, containers, and filter bars remain neutral; full-saturation fills are reserved for the single primary CTA per view and live data series.", "section": "colors" },
+      { "name": "The Tabular Affix Rule", "body": "Every monetary amount uses tabular-nums; headline and card amounts separate the bold integer core from muted, smaller (0.67em) currency symbols and fractional decimals without breaking copy/screen-reader continuity.", "section": "typography" },
+      { "name": "The Specular Rim Rule", "body": "In dark mode, elevation comes from stepped graphite lightness plus a 1px top inset highlight—never muddy thick gray outlines or neon outer glow.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep PageHeader and 分析视图 navigation free of border-bottom rules (border-bottom-width: 0px) to preserve clean visual framing and E2E shell invariants.",
+      "Do bundle all fonts, icons, and WebGL shaders locally with zero external CDN requests so Electron CSP (default-src 'self') stays intact.",
+      "Do preserve native <dialog> modality, ChartFrame <figure> + <details> accessible data tables, and prefers-reduced-motion static fallbacks across all animations and WebGL surfaces.",
+      "Do route all theme changes through the homefolio:appearance custom event so topbar quick toggle and Settings 显示主题 stay synchronized across reloads."
+    ],
+    "donts": [
+      "Don't place decorative <svg> elements inside <figure> tags on /analytics or break exported layout constants in chartOptionLayout.ts.",
+      "Don't use loud full-saturation colored pill bricks for inactive or multi-select member filter chips—use neutral chips with member identity dots and soft tinted active states.",
+      "Don't introduce heavy 3D charts or continuous unthrottled WebGL loops; keep WebGL demand-driven and restricted to the single Overview focal surface."
+    ]
+  }
+}

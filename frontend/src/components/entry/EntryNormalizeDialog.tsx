@@ -52,21 +52,21 @@ export function EntryNormalizeDialog({
         <>
           <Button variant="outline" onClick={onClose} disabled={pending}>{entryCopy.cancel}</Button>
           <Button onClick={onSubmit} disabled={pending || empty || noChanges}>
-            <RefreshCw className={cn('mr-1 h-4 w-4', pending && 'animate-spin')} />
+            <RefreshCw className={cn('mr-1 h-4 w-4', pending && 'motion-safe:animate-spin')} />
             {pending ? entryCopy.normalizing : entryCopy.confirmAdjustment}
           </Button>
         </>
       }
     >
       {error ? (
-        <div className="mb-3 rounded-lg border border-negative/30 bg-negative-tint/70 p-3 text-sm text-negative">
+        <div className="mb-3 rounded-xl border border-negative/25 bg-negative-tint/70 p-4 text-sm text-negative">
           {error}
         </div>
       ) : null}
       {empty ? (
         <div className="rounded-lg border border-dashed border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">{entryCopy.needPositive}</div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border/70">
+        <div className="overflow-x-auto rounded-xl border border-border/70">
           <Table className="min-w-[520px] [&_th]:whitespace-nowrap [&_td:not(:first-child)]:whitespace-nowrap">
             <TableHeader>
               <TableRow>

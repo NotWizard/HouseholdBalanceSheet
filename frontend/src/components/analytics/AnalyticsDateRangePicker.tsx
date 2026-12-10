@@ -16,15 +16,15 @@ export function AnalyticsDateRangePicker({ startDate, endDate, minDate, maxDate,
   const active = presets.find(item => item.startDate === startDate && item.endDate === endDate);
 
   return (
-    <form aria-label={rangeText.title} className="min-w-0 space-y-2" onSubmit={event => {
+    <form aria-label={rangeText.title} className="ledger-well min-w-0 max-w-full space-y-2.5 px-3 py-2.5" onSubmit={event => {
       event.preventDefault();
       setEditing(null);
       onRangeChange(draft);
     }}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto text-sm font-medium">{rangeText.title} · {buildRangeSummary(startDate, endDate, minDate, maxDate)}</span>
+        <span className="mr-auto text-xs font-semibold text-muted-foreground">{rangeText.title} · {buildRangeSummary(startDate, endDate, minDate, maxDate)}</span>
         {presets.map(option => (
-          <Button key={option.id} size="sm" type="button" variant={option === active ? 'subtle' : 'ghost'}
+          <Button key={option.id} size="sm" type="button" variant={option === active ? 'outline' : 'ghost'} className="px-2.5 text-xs"
             aria-pressed={option === active} onClick={() => {
               const range = { startDate: option.startDate, endDate: option.endDate };
               setEditing(null);
@@ -33,14 +33,14 @@ export function AnalyticsDateRangePicker({ startDate, endDate, minDate, maxDate,
         ))}
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-0 flex-[1_1_9rem] text-sm text-muted-foreground">
+        <label className="min-w-0 flex-[1_1_9rem] text-xs font-medium text-muted-foreground">
           {rangeText.start}
-          <Input className="mt-1" type="date" required min={minDate} max={maxDate}
+          <Input className="mt-1 font-mono text-xs" type="date" required min={minDate} max={maxDate}
             value={draft.startDate} onChange={event => setEditing({ ...draft, startDate: event.target.value })} />
         </label>
-        <label className="min-w-0 flex-[1_1_9rem] text-sm text-muted-foreground">
+        <label className="min-w-0 flex-[1_1_9rem] text-xs font-medium text-muted-foreground">
           {rangeText.end}
-          <Input className="mt-1" type="date" required min={draft.startDate > minDate ? draft.startDate : minDate} max={maxDate}
+          <Input className="mt-1 font-mono text-xs" type="date" required min={draft.startDate > minDate ? draft.startDate : minDate} max={maxDate}
             value={draft.endDate} onChange={event => setEditing({ ...draft, endDate: event.target.value })} />
         </label>
         <Button type="submit" variant="outline" disabled={startDate === draft.startDate && endDate === draft.endDate}>{rangeText.apply}</Button>

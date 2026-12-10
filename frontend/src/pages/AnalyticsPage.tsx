@@ -1,5 +1,6 @@
 import { analysisCopy } from '../content/analytics.ts';
 import { useEffect } from 'react';
+import { motion } from 'motion/react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
@@ -15,7 +16,7 @@ import { CurrencyAnalyticsSection } from '../components/analytics/CurrencyAnalyt
 import { CashflowAnalyticsSection } from '../components/analytics/CashflowAnalyticsSection';
 import { OverviewAnalyticsSection } from '../components/analytics/OverviewAnalyticsSection';
 import { RiskAnalyticsSection } from '../components/analytics/RiskAnalyticsSection';
-import { Button, buttonVariants } from '../components/ui/button';
+import { Button } from '../components/ui/button';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Select } from '../components/ui/select';
 import { queryKeys } from '../services/holdingRelatedQueries';
@@ -177,60 +178,58 @@ export function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={analysisCopy.page} description={analysisCopy.description} actions={
-        <div className="min-w-0 max-w-full">
-          {analyticsView === 'currency' ? (
-            currencySummaries.length > 0 ? (
-              <div className="flex flex-col gap-3 rounded-xl bg-secondary p-2.5 sm:flex-row sm:items-center">
-                <div className="min-w-0 px-2 py-1">
-                  <label htmlFor="analytics-currency" className="text-xs font-medium text-muted-foreground">{analysisCopy.currencyFilter}</label>
-                  <p className="mt-1 text-xs text-muted-foreground">{analysisCopy.currencyHint}</p>
-                </div>
-                <Select
-                  id="analytics-currency"
-                  wrapperClassName="sm:ml-auto sm:w-[220px]"
-                  className="font-medium"
-                  value={selectedCurrency}
-                  onChange={(event) => {
-                    const next = new URLSearchParams(params);
-                    next.set('currency', event.target.value);
-                    setParams(next);
-                  }}
-                  options={currencySummaries.map((item) => ({
-                    value: item.currency,
-                    label: formatCurrencyLabel(item.currency),
-                  }))}
-                />
-              </div>
-            ) : (
-              <div className="inline-flex h-11 w-full items-center rounded-2xl bg-secondary px-4 text-sm text-muted-foreground">
-                {currencyOverviewQuery.isPending ? analysisCopy.loadingCurrency : currencyOverviewQuery.isError ? analysisCopy.currencyUnavailable : analysisCopy.noCurrency}
-              </div>
-            )
-          ) : analyticsView === 'cashflow' ? null : (
-            <AnalyticsDateRangePicker
-              startDate={analyticsDateRange.startDate}
-              endDate={analyticsDateRange.endDate}
-              minDate={analyticsDateBoundsQuery.data?.start_date ?? analyticsDateRange.startDate}
-              maxDate={analyticsDateBoundsQuery.data?.end_date ?? analyticsDateRange.endDate}
-              onRangeChange={handleRangeChange}
-            />
-          )}
-        </div>
-      } />
-
-      <nav aria-label={analysisCopy.viewNav} className="grid w-fit max-w-full grid-cols-2 gap-1 rounded-xl bg-muted p-1 min-[440px]:flex min-[440px]:flex-wrap">
-        {VIEW_OPTIONS.map((item) => (
-          <Link
-            key={item.value}
-            to={{ search: new URLSearchParams({ ...Object.fromEntries(params), view: item.value }).toString() }}
-            aria-current={analyticsView === item.value ? 'page' : undefined}
-            className={buttonVariants({variant: analyticsView === item.value ? 'default' : 'ghost', size: 'sm'})}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
+      <PageHeader title={analysisCopy.page} />
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
+        <nav aria-label={analysisCopy.viewNav} className="ledger-segments ledger-view-nav">
+          {VIEW_OPTIONS.map((item) => (
+            <Link
+              key={item.value}
+              to={{ search: new URLSearchParams({ ...Object.fromEntries(params), view: item.value }).toString() }}
+              aria-current={analyticsView === item.value ? 'page' : undefined}
+              className="ledger-segment"
+            >
+              {analyticsView === item.value && <motion.span aria-hidden="true" className="ledger-segment-pill"
+                layoutId="analytics-active-view" transition={{ type: 'spring', stiffness: 490, damping: 40 }} />}
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        {analyticsView === 'currency' ? (
+          currencySummaries.length > 0 ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <label htmlFor="analytics-currency" className="text-xs font-semibold text-muted-foreground">{analysisCopy.currencyFilter}</label>
+              <Select
+                id="analytics-currency"
+                title={analysisCopy.currencyHint}
+                wrapperClassName="w-full sm:w-[11rem]"
+                className="font-medium"
+                value={selectedCurrency}
+                onChange={(event) => {
+                  const next = new URLSearchParams(params);
+                  next.set('currency', event.target.value);
+                  setParams(next);
+                }}
+                options={currencySummaries.map((item) => ({
+                  value: item.currency,
+                  label: formatCurrencyLabel(item.currency),
+                }))}
+              />
+            </div>
+          ) : (
+            <p className="rounded-xl bg-surface-subtle px-3 py-2.5 text-sm text-muted-foreground">
+              {currencyOverviewQuery.isPending ? analysisCopy.loadingCurrency : currencyOverviewQuery.isError ? analysisCopy.currencyUnavailable : analysisCopy.noCurrency}
+            </p>
+          )
+        ) : analyticsView === 'cashflow' ? null : (
+          <AnalyticsDateRangePicker
+            startDate={analyticsDateRange.startDate}
+            endDate={analyticsDateRange.endDate}
+            minDate={analyticsDateBoundsQuery.data?.start_date ?? analyticsDateRange.startDate}
+            maxDate={analyticsDateBoundsQuery.data?.end_date ?? analyticsDateRange.endDate}
+            onRangeChange={handleRangeChange}
+          />
+        )}
+      </div>
 
       {failedQueries.length > 0 && <Button variant="outline" size="sm" disabled={failedQueries.some(q => q.isFetching)} onClick={() => failedQueries.forEach(q => void q.refetch())}>{analysisCopy.retryCharts}</Button>}
       {(analyticsView === 'risk' || analyticsView === 'currency') && !currencyReady && (

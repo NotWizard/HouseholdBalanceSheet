@@ -10,8 +10,10 @@ import {
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { FileUp, ImagePlus, Loader2, Pencil, X } from 'lucide-react';
+import { Check, FileUp, ImagePlus, Loader2, Pencil, X } from 'lucide-react';
 import { PageHeader } from '../layout/PageHeader';
+import { Badge } from '../ui/badge';
+import { cn } from '../../lib/cn';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Dialog } from '../ui/dialog';
@@ -390,6 +392,7 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
     );
   }
   const rows = batch?.preview?.rows ?? [];
+  const importStep = batch?.status === 'committed' ? 2 : batch?.preview || batch?.status === 'draft' ? 1 : 0;
   const shown = rows.filter((row) => filter === 'all' || row.action === filter);
   const record = editing?.record ?? {};
   const targets = (domain === 'assets' ? holdings.data : cashflows.data) ?? [];
@@ -401,23 +404,24 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          className="flex flex-wrap gap-2"
+          className="ledger-segments ledger-view-nav"
           role="group"
           aria-label={importsCopy.entryMode}
         >
           {(
             [
-              ['agent', agentCopy.queue],
-              ['csv', importsCopy.csv],
               ['ai', importsCopy.ai],
+              ['agent', importsCopy.agentDrafts],
+              ['csv', importsCopy.csv],
               ['logs', importsCopy.logs],
             ] as const
           ).map(([value, label]) => (
-            <Button
+            <button
+              type="button"
+              className="ledger-segment disabled:cursor-not-allowed disabled:opacity-50"
               key={value}
               disabled={busy}
               aria-pressed={tab === value}
-              variant={tab === value ? 'default' : 'outline'}
               onClick={() => {
                 setParams({ domain, view:value });
                 setError(''); setNotice('');
@@ -425,10 +429,10 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
               }}
             >
               {label}
-            </Button>
+            </button>
           ))}
         </div>
-        {tab !== 'agent' && <label className="flex items-center gap-2 text-sm">{importsCopy.domain}<Select
+        {tab !== 'agent' && <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">{importsCopy.domain}<Select
             aria-label={importsCopy.domain}
             value={domain}
             disabled={busy || batch?.status === 'recognizing'}
@@ -440,6 +444,21 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
           />
         </label>}
       </div>
+      {(tab === 'ai' || (tab === 'csv' && !legacyCSV) || linkedDraft) && (
+        <ol aria-label={importsCopy.progress} className="ledger-well flex flex-wrap gap-x-4 gap-y-2 p-2.5 sm:px-3.5">
+          {[tab === 'csv' ? importsCopy.uploadCsv : importsCopy.prepare, importsCopy.reviewStage, importsCopy.commitStage].map((label, index) => (
+            <li key={label} aria-current={index === importStep ? 'step' : undefined}
+              className={cn('flex items-center gap-2 rounded-lg px-2 py-1 text-xs font-semibold',
+                index === importStep ? 'bg-accent text-accent-foreground' : 'text-muted-foreground')}>
+              <span aria-hidden="true" className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-md font-mono text-[11px]',
+                index < importStep ? 'bg-positive-tint text-positive' : 'bg-card text-foreground')}>
+                {index < importStep ? <Check size={13} /> : index + 1}
+              </span>
+              {label}
+            </li>
+          ))}
+        </ol>
+      )}
       {error && (
         <p
           role="alert"
@@ -532,9 +551,13 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
               {tab === 'csv' ? (
                 <>
                   <p className="text-sm text-muted-foreground">{importsCopy.csvInstructions}</p>
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="ledger-upload-well bg-hatch-subtle rounded-xl border border-dashed border-input bg-surface-subtle p-4">
+                    <label htmlFor="import-csv" className="mb-2 flex items-center gap-2.5 text-sm font-semibold">
+                      <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-lg border border-border/70 bg-card text-accent-foreground"><FileUp size={17} /></span>
+                      {importsCopy.chooseCsv}
+                    </label>
                     <Input
-                      aria-label={importsCopy.chooseCsv}
+                      id="import-csv"
                       type="file"
                       accept=".csv,text/csv"
                       disabled={busy || batch?.status === 'recognizing'}
@@ -547,6 +570,9 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                       }}
                       className="max-w-md"
                     />
+                    {csv && <div className="mt-2"><Badge variant="subtle" className="whitespace-normal break-all">{csv.name}</Badge></div>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <Button variant="outline" onClick={template}>{importsCopy.downloadTemplate}</Button>
                     <Button
                       disabled={!csv || busy}
@@ -626,9 +652,13 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                       </label>
                     ))}
                   </fieldset>
-                  <div className="rounded-xl border border-dashed p-4">
-                    <label className="block text-sm font-medium">
-                      <ImagePlus className="mb-2 h-5 w-5" />{importsCopy.uploadImages}<Input
+                  <div className="ledger-upload-well bg-hatch-subtle rounded-xl border border-dashed border-input bg-surface-subtle p-4">
+                    <label className="block text-sm font-semibold">
+                      <span className="flex items-center gap-2.5">
+                        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border/70 bg-card text-accent-foreground"><ImagePlus size={17} /></span>
+                        {importsCopy.uploadImages}
+                      </span>
+                      <Input
                         className="mt-2"
                         type="file"
                         multiple
@@ -649,7 +679,7 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                         {images.map((image, index) => (
                           <div
                             key={image.url}
-                            className="relative rounded-lg border p-2"
+                            className="relative min-w-0 rounded-xl border border-border/70 bg-card p-2"
                           >
                             <img
                               src={image.url}
@@ -657,7 +687,7 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                               className="h-24 w-full object-contain"
                             />
                             <p
-                              className="mt-1 truncate text-xs"
+                              className="mt-1 truncate rounded-md bg-surface-subtle px-1.5 py-1 text-xs text-muted-foreground"
                               title={image.file.name}
                             >
                               {image.file.name}
@@ -753,7 +783,7 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                     onClick={() => run(startAI)}
                   >
                     {busy ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" />
                     ) : null}{importsCopy.generateDraft}</Button>
                 </>
               )}
@@ -764,7 +794,7 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <CardTitle>
-                    {batch.source === 'agent' ? (batch.status === 'committed' ? agentCopy.receiptTitle : agentCopy.reviewTitle) : '2. ' + (statuses[batch.status] ?? batch.status)}
+                    {batch.source === 'agent' ? (batch.status === 'committed' ? agentCopy.receiptTitle : agentCopy.reviewTitle) : (statuses[batch.status] ?? batch.status)}
                   </CardTitle>
                   <span className="text-xs text-muted-foreground">{importsCopy.version}{batch.revision}{importsCopy.batchId}{batch.id.slice(0, 8)}
                   </span>
@@ -782,7 +812,7 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                     role="status"
                     className="flex flex-wrap items-center gap-3"
                   >
-                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
                     <p>{importsCopy.recognitionPending}</p>
                     <Button
                       variant="outline"
@@ -878,9 +908,9 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                           <span className="text-sm">{importsCopy.selected}{selected.length} / {rows.length}
                           </span>
                         </div>
-                        <div className="overflow-x-auto rounded-lg border">
-                          <table className="w-full min-w-[860px] text-left text-sm">
-                            <thead className="border-b bg-secondary/45">
+                        <div className="overflow-x-auto rounded-xl border border-border/75">
+                          <table className="w-full min-w-[860px] text-left text-sm tabular-nums">
+                            <thead className="border-b border-border/70 bg-surface-strong text-muted-foreground">
                               <tr>
                                 {[
                                   importsCopy.pick,
@@ -889,7 +919,7 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                                   importsCopy.matchSource,
                                   importsCopy.actions,
                                 ].map((label) => (
-                                  <th className="p-3 font-medium" key={label}>
+                                  <th scope="col" className="p-3 text-xs font-semibold" key={label}>
                                     {label}
                                   </th>
                                 ))}
@@ -901,7 +931,7 @@ function ImportWorkspace({ legacyPanel, linkedDraft }: { legacyPanel: ReactNode;
                                 .map((row) => (
                                   <tr
                                     key={row.index}
-                                    className="border-b last:border-0"
+                                    className="border-b border-border/65 last:border-0 hover:bg-surface-subtle"
                                   >
                                     <td className="p-3">
                                       <input

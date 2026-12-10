@@ -7,6 +7,7 @@ export const membersCopy = {
   namePlaceholder: "输入成员名称，如：配偶",
   add: "添加成员",
   list: "成员列表",
+  count: (value: number) => `${value} 位成员`,
   loadFailed: "成员加载失败",
   refreshFailed: "成员刷新失败",
   cached: (message: string) => `当前展示最近一次成功结果：${message}`,

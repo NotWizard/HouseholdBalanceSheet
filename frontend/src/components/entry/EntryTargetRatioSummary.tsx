@@ -5,8 +5,10 @@ import { CheckCircle2, ChevronRight, Sparkles, TriangleAlert } from 'lucide-reac
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { cn } from '../../lib/cn';
+import { memberColor } from '../../lib/memberColors';
 import {
   formatAllocationDeviation,
+  formatTargetRatioSummary,
   hasMemberAllocationImbalance,
   type MemberAllocationOverview,
   type MemberAllocationSummary,
@@ -47,12 +49,12 @@ function EntryTargetRatioSummaryBase({
 
   return (
     <section
-      className="mb-4 rounded-2xl border border-warning/30 bg-warning-tint/40 px-3 py-3 sm:px-4"
+      className="rounded-2xl border border-warning/25 bg-card px-4 py-4 shadow-card sm:px-5"
       aria-label={entryCopy.allocationOverview}
     >
-      <header className="mb-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+      <header className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-xs font-semibold tracking-[0.14em] text-warning">{entryCopy.allocationPending}</div>
+          <h2 className="flex items-center gap-2 text-sm font-bold"><TriangleAlert size={16} aria-hidden="true" className="text-warning" />{entryCopy.allocationPending}</h2>
           <div className="mt-0.5 text-xs text-muted-foreground sm:text-sm">{entryCopy.allocationHint}</div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -74,7 +76,7 @@ function EntryTargetRatioSummaryBase({
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12.5rem),1fr))] gap-2.5">
         {showableMembers.map((summary) => (
           <MemberAllocationCard
             key={summary.memberId}
@@ -136,7 +138,7 @@ function MemberAllocationCardBase({
   return (
     <article
       className={cn(
-        'rounded-xl border bg-background/95 px-3 py-2 transition-colors',
+        'ledger-well px-3 py-2.5 transition-colors',
         focused
           ? 'border-primary/60 shadow-soft ring-1 ring-primary/40'
           : 'border-border/70 hover:border-primary/40'
@@ -146,18 +148,19 @@ function MemberAllocationCardBase({
         <button
           type="button"
           onClick={handleFocusClick}
-          className="flex min-w-0 items-center gap-1 text-left"
+          className="flex min-w-0 items-center gap-1.5 rounded-md text-left"
           aria-pressed={focused}
           aria-label={
             focused ? entryCopy.allocatedFocus(summary.memberName) : entryCopy.focusMember(summary.memberName)
           }
         >
+          <span aria-hidden="true" className={cn('h-2 w-2 shrink-0 rounded-full', memberColor(summary.memberId).dot)} />
           <span className="truncate text-sm font-semibold text-foreground">
             {summary.memberName}
           </span>
           <ChevronRight
             className={cn(
-              'h-3 w-3 shrink-0 transition-transform',
+              'h-3 w-3 shrink-0 motion-safe:transition-transform',
               focused ? 'rotate-90 text-primary' : 'text-muted-foreground/70'
             )}
           />
@@ -170,13 +173,13 @@ function MemberAllocationCardBase({
         </Badge>
       </div>
 
-      <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="truncate">
           {summary.assetCount}{entryCopy.itemCount}{summary.withTargetCount}{entryCopy.hasTarget}</span>
         <Button
           variant={summary.needsAdjustment ? 'default' : 'outline'}
           size="sm"
-          className="h-6 gap-1 px-2 text-[11px]"
+          className="min-h-8 gap-1 px-2 text-xs"
           onClick={handleNormalizeClick}
           disabled={summary.assetCount === 0}
         >
@@ -185,14 +188,18 @@ function MemberAllocationCardBase({
         </Button>
       </div>
 
-      <div className="mt-1.5 flex h-1 w-full overflow-hidden rounded-full bg-muted">
+      <div className="mb-1.5 mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
+        <span>{entryCopy.totalAsset}</span>
+        <span className="font-mono font-semibold text-foreground">{formatTargetRatioSummary(summary.totalRatio)}</span>
+      </div>
+      <div aria-hidden="true" className="bg-hatch-subtle flex h-2 w-full overflow-hidden rounded-full bg-surface-strong">
         <div
-          className={cn('h-full transition-all', barColor)}
+          className={cn('h-full rounded-full motion-safe:transition-[width]', barColor)}
           style={{ width: `${progressBarRatio}%` }}
         />
         {overflowBarRatio > 0 ? (
           <div
-            className="h-full bg-negative/90 transition-all"
+            className="bg-hatch-subtle h-full shrink-0 bg-negative/30 motion-safe:transition-[width]"
             style={{ width: `${(overflowBarRatio / 1.5).toFixed(2)}%` }}
             aria-hidden="true"
           />

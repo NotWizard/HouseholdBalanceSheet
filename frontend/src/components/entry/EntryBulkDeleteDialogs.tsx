@@ -87,7 +87,7 @@ export function EntryBulkDeleteDialogs({
                 )}
               </span>
             </div>
-            <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-3 text-sm text-negative">{entryCopy.singleDeleteWarning}</div>
+            <div className="rounded-xl border border-negative/25 bg-negative-tint/70 p-4 text-sm text-negative">{entryCopy.singleDeleteWarning}</div>
           </div>
         ) : null}
       </Dialog>
@@ -115,7 +115,7 @@ export function EntryBulkDeleteDialogs({
             baseCurrency={baseCurrency}
             countLabel={entryCopy.selectedItems}
           />
-          <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-3 text-sm text-negative">{entryCopy.selectedDeleteWarning}</div>
+          <div className="rounded-xl border border-negative/25 bg-negative-tint/70 p-4 text-sm text-negative">{entryCopy.selectedDeleteWarning}</div>
           {selectedSummary.previewNames.length > 0 ? (
             <div className="text-sm text-muted-foreground">{entryCopy.exampleItems}{selectedSummary.previewNames.join('、')}
             </div>
@@ -159,7 +159,7 @@ export function EntryBulkDeleteDialogs({
             baseCurrency={baseCurrency}
             countLabel={entryCopy.pendingDeleteItems}
           />
-          <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-3 text-sm text-negative">{entryCopy.memberDeleteWarning}</div>
+          <div className="rounded-xl border border-negative/25 bg-negative-tint/70 p-4 text-sm text-negative">{entryCopy.memberDeleteWarning}</div>
           {memberDeleteSummary.previewNames.length > 0 ? (
             <div className="text-sm text-muted-foreground">{entryCopy.exampleItems}{memberDeleteSummary.previewNames.join('、')}
             </div>
@@ -184,17 +184,17 @@ function SummaryCards({
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-3">
-      <div className="rounded-lg border bg-secondary/20 p-3">
+      <div className="ledger-well p-3">
         <div className="text-xs text-muted-foreground">{countLabel}</div>
         <div className="mt-1 text-lg font-semibold">{summary.count}</div>
       </div>
-      <div className="rounded-lg border bg-secondary/20 p-3">
+      <div className="ledger-well p-3">
         <div className="text-xs text-muted-foreground">{entryCopy.kindPair}</div>
         <div className="mt-1 text-lg font-semibold">
           {summary.assetCount} / {summary.liabilityCount}
         </div>
       </div>
-      <div className="rounded-lg border bg-secondary/20 p-3">
+      <div className="ledger-well p-3">
         <div className="text-xs text-muted-foreground">{entryCopy.baseAmount}</div>
         <div className="mt-1 text-lg font-semibold">
           {formatCurrency(summary.totalBase, baseCurrency)}

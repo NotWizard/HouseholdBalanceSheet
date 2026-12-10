@@ -11,7 +11,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(({ className, type,
       type={type}
       className={cn(
         lineFieldStyle,
-        'file:border-0 file:bg-transparent file:text-sm file:font-medium',
+        'file:mr-3 file:rounded-md file:border-0 file:bg-surface-strong file:px-2 file:text-xs file:font-semibold file:text-foreground',
         className
       )}
       ref={ref}

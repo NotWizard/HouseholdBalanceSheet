@@ -17,12 +17,14 @@ type UIState = {
   analyticsDateRangeInitialized: boolean;
   analyticsView: AnalyticsView;
   selectedAnalyticsCurrency: string;
+  sidebarCollapsed: boolean;
   setAnalyticsDateRange: (dateRange: AnalyticsDateRange) => void;
   setAnalyticsView: (view: AnalyticsView) => void;
   setSelectedAnalyticsCurrency: (currency: string) => void;
+  toggleSidebarCollapsed: () => void;
 };
 
-// persist 中间件：把 UI 选择（分析时间段 / view / 选中币种）写 localStorage，
+// persist 中间件：把分析筛选和桌面侧栏偏好写入 localStorage，
 // 跨刷新 / 重启保留用户上次选择。setter 不需要持久化，由 partialize 显式过滤。
 export const useUIStore = create<UIState>()(
   persist(
@@ -31,10 +33,12 @@ export const useUIStore = create<UIState>()(
       analyticsDateRangeInitialized: false,
       analyticsView: 'overview',
       selectedAnalyticsCurrency: '',
+      sidebarCollapsed: false,
       setAnalyticsDateRange: (analyticsDateRange) =>
         set({ analyticsDateRange, analyticsDateRangeInitialized: true }),
       setAnalyticsView: (view) => set({ analyticsView: view }),
       setSelectedAnalyticsCurrency: (currency) => set({ selectedAnalyticsCurrency: currency }),
+      toggleSidebarCollapsed: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
     }),
     {
       name: 'hbs-ui-store',
@@ -43,6 +47,7 @@ export const useUIStore = create<UIState>()(
         analyticsDateRangeInitialized: state.analyticsDateRangeInitialized,
         analyticsView: state.analyticsView,
         selectedAnalyticsCurrency: state.selectedAnalyticsCurrency,
+        sidebarCollapsed: state.sidebarCollapsed,
       }),
     }
   )

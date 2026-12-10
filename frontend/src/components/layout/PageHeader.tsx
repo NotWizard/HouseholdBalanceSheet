@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { cn } from '../../lib/cn';
+import { ThemeQuickToggle } from './ThemeQuickToggle';
 
 type PageHeaderProps = {
   title: ReactNode;
@@ -19,21 +20,22 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3',
+        'mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 md:mb-7',
         className
       )}
     >
-      <div className="min-w-0 space-y-2">
-        <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground md:text-[1.75rem]">
+      <div className="min-w-0 space-y-1.5">
+        <h1 className="text-2xl font-bold leading-tight tracking-[-0.025em] text-foreground md:text-[1.75rem]">
           {title}
         </h1>
         {description ? (
           <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      {actions ? (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
-      ) : null}
+      <div className={cn('min-w-0 max-w-full flex-wrap items-center gap-2.5', actions ? 'flex' : 'hidden md:flex')}>
+        <ThemeQuickToggle className="hidden md:inline-flex" />
+        {actions}
+      </div>
     </header>
   );
 }

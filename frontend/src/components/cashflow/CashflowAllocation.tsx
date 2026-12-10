@@ -41,21 +41,22 @@ export function CashflowAllocation({
       <div>
         <p className="text-sm text-muted-foreground">
           {deficit ? analysisCopy.expenseEstimate : analysisCopy.incomeEstimate} · {unit}{analysisCopy.average}</p>
-        <p className="mt-2 break-words text-2xl font-semibold tabular-nums">
+        <p className="ledger-amount mt-2 break-words text-2xl font-semibold tabular-nums">
           {formatCurrency(total, data.base_currency)}
         </p>
       </div>
-      <div aria-hidden="true" className="flex h-10 overflow-hidden rounded-lg bg-secondary">
+      <div aria-hidden="true" className="bg-hatch-subtle flex h-5 gap-px overflow-hidden rounded-lg bg-surface-strong">
         {segments.map((segment) => (
           <div
             key={segment.label}
+            className="rounded-md"
             style={{ width: `${segment.percent}%`, backgroundColor: segment.color }}
           />
         ))}
       </div>
       <dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         {segments.map((segment) => (
-          <div key={segment.label} className="min-w-0">
+          <div key={segment.label} className="ledger-well p-3">
             <dt className="flex flex-wrap items-center gap-2 text-sm">
               <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: segment.color }} />
               {segment.label}
@@ -65,7 +66,7 @@ export function CashflowAllocation({
                 </span>
               ) : null}
             </dt>
-            <dd className={`mt-2 break-words text-xl font-semibold tabular-nums ${deficit && segment.label === analysisCopy.deficitEstimate ? 'text-destructive' : ''}`}>
+            <dd className={`ledger-amount mt-2 break-words text-xl font-semibold tabular-nums ${deficit && segment.label === analysisCopy.deficitEstimate ? 'text-destructive' : ''}`}>
               {formatCurrency(segment.amount, data.base_currency)}
             </dd>
           </div>

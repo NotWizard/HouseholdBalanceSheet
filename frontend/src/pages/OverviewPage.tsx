@@ -1,19 +1,24 @@
 import { analysisCopy } from '../content/analytics.ts';
-import { type ReactNode, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Banknote, Globe, Info, Receipt, Scale, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Info, Wallet, Waves } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Badge } from '../components/ui/badge';
 import { buttonVariants } from '../components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { Card, CardActionLink, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Skeleton } from '../components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
+import { BalanceRatioBar } from '../components/ui/BalanceRatioBar';
+import { FormattedAmount } from '../components/ui/FormattedAmount';
+import { PrismVaultCanvas } from '../components/ui/PrismVaultCanvas';
+import { SavingsGauge } from '../components/ui/SavingsGauge';
 import { PageHeader } from '../components/layout/PageHeader';
 import { cn } from '../lib/cn';
+import { memberColor } from '../lib/memberColors';
 import { queryKeys } from '../services/holdingRelatedQueries';
 import { fetchRebalance, fetchTrend } from '../services/analytics';
 import { fetchHoldings } from '../services/holdings';
+import { fetchMembers } from '../services/members';
 import { fetchSettings } from '../services/settings';
 import { fetchCashflowAnalytics } from '../services/cashflows';
 import { formatCurrency, formatPercent } from '../utils/format';
@@ -121,24 +126,36 @@ export function OverviewPage() {
     };
   }, [trendQuery.data]);
 
-  const topAssets = useMemo(() => {
-    return (holdingsQuery.data ?? [])
-      .filter((row) => row.type === 'asset')
-      .sort((a, b) => b.amount_base - a.amount_base)
-      .slice(0, 5);
+  const { data: members } = useQuery({
+    queryKey: queryKeys.members.all(),
+    queryFn: fetchMembers,
+    staleTime: 5 * 60_000,
+  });
+  const membersById = new Map(members?.map(member => [member.id, member.name]));
+  const { topAssets, holdingsTotal } = useMemo(() => {
+    const assets = (holdingsQuery.data ?? []).filter(row => row.type === 'asset');
+    return {
+      holdingsTotal: assets.reduce((total, row) => total + row.amount_base, 0),
+      topAssets: assets.sort((a, b) => b.amount_base - a.amount_base).slice(0, 5),
+    };
   }, [holdingsQuery.data]);
 
   const summaryLoading = trendQuery.isLoading || settingsQuery.isLoading;
+  const balanceTotal = Math.max(0, latest.totalAsset) + Math.max(0, latest.totalLiability);
+  const assetRatio = balanceTotal > 0 ? Math.max(0, latest.totalAsset) / balanceTotal : .5;
+  const leverage = latest.totalAsset > 0 ? formatPercent(latest.totalLiability / latest.totalAsset * 100, 1) : '—';
+  const cashflowMoney = (amount: string | undefined) => cashflow && amount != null
+    ? formatCurrency(Number(amount), cashflow.base_currency)
+    : '—';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={analysisCopy.overviewPage}
-        description={analysisCopy.overviewDescription}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{analysisCopy.base}{baseCurrencyBadge}</Badge>
-            <Badge variant="outline">{analysisCopy.fxSource}{fxProviderBadge}</Badge>
+            <Badge variant="subtle"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-primary" />{analysisCopy.base} <span className="font-mono text-foreground">{baseCurrencyBadge}</span></Badge>
+            <Badge variant="subtle">{analysisCopy.fxSource} <span className="font-mono text-foreground">{fxProviderBadge.toUpperCase()}</span></Badge>
           </div>
         }
       />
@@ -166,155 +183,181 @@ export function OverviewPage() {
         </Card>
       ) : null}
 
-      {summaryUnavailable && !anyLoading ? (
-        <Card className="border-border bg-muted/30">
-          <CardContent className="p-4 text-center text-sm text-muted-foreground">
-            {analysisCopy.noSummary}
-          </CardContent>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <Card className="relative isolate xl:col-span-8">
+          <PrismVaultCanvas assetRatio={assetRatio} />
+          <div className="relative flex h-full flex-col px-4 py-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
+                  <Wallet size={17} strokeWidth={1.85} aria-hidden="true" />
+                </span>
+                <CardTitle>{analysisCopy.householdNet}</CardTitle>
+              </div>
+              <CardActionLink to="/analytics?view=overview" label={analysisCopy.goAnalytics} />
+            </div>
+            {summaryUnavailable && !anyLoading ? (
+              <p className="ledger-well mt-4 p-4 text-sm text-muted-foreground">{analysisCopy.noSummary}</p>
+            ) : summaryLoading ? (
+              <div aria-hidden="true" className="mt-5 space-y-5">
+                <Skeleton className="h-12 w-56" /><Skeleton className="h-2.5 w-full" /><Skeleton className="h-20 w-full" />
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-2">
+                  <FormattedAmount value={formatCurrency(latest.netAsset, baseCurrency)} className="text-[2.5rem] font-bold leading-[1.03] tracking-[-0.035em] sm:text-[3.125rem]" />
+                  <Delta value={latest.netAssetDelta} />
+                </div>
+                <div className="mt-5 rounded-xl bg-card/80 p-3 ring-1 ring-border/70">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1 text-xs">
+                    <span className="font-semibold">{analysisCopy.grossMix}</span>
+                    <span className="flex flex-wrap items-baseline gap-x-1 text-muted-foreground">
+                      {analysisCopy.leverage}（{analysisCopy.leverageBasis}）
+                      <span className="font-mono font-medium text-foreground">{leverage}</span>
+                    </span>
+                  </div>
+                  <BalanceRatioBar segments={[
+                    { label: analysisCopy.asset, value: latest.totalAsset, color: 'bg-primary' },
+                    { label: analysisCopy.debt, value: latest.totalLiability, color: 'bg-negative' },
+                  ]} />
+                </div>
+                <div className="mt-auto grid grid-cols-2 gap-2.5 pt-4 sm:grid-cols-3">
+                  <SummaryWell label={analysisCopy.asset} value={formatCurrency(latest.totalAsset, baseCurrency)} delta={latest.totalAssetDelta} />
+                  <SummaryWell label={analysisCopy.debt} value={formatCurrency(latest.totalLiability, baseCurrency)} delta={latest.totalLiabilityDelta} liability />
+                  <SummaryWell label={analysisCopy.rebalancePool}
+                    value={rebalanceQuery.data ? formatCurrency(rebalanceQuery.data.participating_amount, baseCurrency) : '—'}
+                    loading={rebalanceQuery.isPending} className="col-span-2 sm:col-span-1" />
+                </div>
+              </>
+            )}
+          </div>
         </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <MetricCard
-            title={analysisCopy.net}
-            color="hsl(var(--positive))"
-            value={formatCurrency(latest.netAsset, baseCurrency)}
-            delta={formatDelta(latest.netAssetDelta)}
-            positive={(latest.netAssetDelta ?? 0) >= 0}
-            icon={<Wallet className="h-4 w-4" />}
-            loading={summaryLoading}
-          />
-          <MetricCard
-            title={analysisCopy.asset}
-            color="hsl(var(--primary))"
-            value={formatCurrency(latest.totalAsset, baseCurrency)}
-            delta={formatDelta(latest.totalAssetDelta)}
-            positive={(latest.totalAssetDelta ?? 0) >= 0}
-            icon={<ArrowUpRight className="h-4 w-4" />}
-            loading={summaryLoading}
-          />
-          <MetricCard
-            title={analysisCopy.debt}
-            color="hsl(var(--negative))"
-            value={formatCurrency(latest.totalLiability, baseCurrency)}
-            delta={formatDelta(latest.totalLiabilityDelta)}
-            positive={(latest.totalLiabilityDelta ?? 0) <= 0}
-            icon={<ArrowDownRight className="h-4 w-4" />}
-            loading={summaryLoading}
-          />
-          <MetricCard
-            title={analysisCopy.base}
-            value={settingsQuery.data?.base_currency ?? '--'}
-            caption={settingsQuery.data ? analysisCopy.provider(settingsQuery.data.fx_provider) : analysisCopy.settingLoading}
-            icon={<Globe className="h-4 w-4" />}
-            loading={settingsQuery.isLoading}
-          />
-        </div>
-      )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <MetricCard
-          title={analysisCopy.incomeEstimate}
-          value={cashflow ? formatCurrency(Number(cashflow.income), cashflow.base_currency) : '—'}
-          color="hsl(var(--primary))"
-          caption={cashflowCaption}
-          icon={<Banknote className="h-4 w-4" />}
-          loading={cashflowQuery.isPending}
-        />
-        <MetricCard
-          title={analysisCopy.expenseEstimate}
-          value={cashflow ? formatCurrency(Number(cashflow.expense), cashflow.base_currency) : '—'}
-          color="hsl(var(--negative))"
-          caption={cashflowCaption}
-          icon={<Receipt className="h-4 w-4" />}
-          loading={cashflowQuery.isPending}
-        />
-        <MetricCard
-          title={analysisCopy.surplusEstimate}
-          value={cashflow ? formatCurrency(Number(cashflow.balance), cashflow.base_currency) : '—'}
-          color={cashflow && Number(cashflow.balance) < 0 ? 'hsl(var(--negative))' : 'hsl(var(--positive))'}
-          caption={cashflowCaption}
-          icon={<Scale className="h-4 w-4" />}
-          loading={cashflowQuery.isPending}
-        />
+        <Card className="flex h-full flex-col p-4 sm:p-6 xl:col-span-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-positive-tint text-positive">
+                <Waves size={17} strokeWidth={1.85} aria-hidden="true" />
+              </span>
+              <CardTitle>{analysisCopy.cashflowPulse}</CardTitle>
+            </div>
+            <CardActionLink to="/cashflow" label={analysisCopy.goCashflow} />
+          </div>
+          {cashflowQuery.isPending ? <Skeleton className="my-5 h-36 w-full" /> : (
+            <div className="grid flex-1 content-center gap-4 py-4 text-center">
+              <SavingsGauge rate={cashflow?.surplus_rate} label={analysisCopy.savingsRate} />
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">{analysisCopy.monthlySurplus}</p>
+                <FormattedAmount value={cashflowMoney(cashflow?.balance)} className={cn(
+                  'text-[1.7rem] leading-tight tracking-tight',
+                  cashflow && (Number(cashflow.balance) < 0 ? 'text-negative' : 'text-positive')
+                )} />
+                {cashflowQuery.isError && <p className="text-xs text-warning">{cashflowCaption}</p>}
+              </div>
+            </div>
+          )}
+          <div className="mt-auto grid grid-cols-2 gap-2.5">
+            <SummaryWell label={analysisCopy.monthlyIncome} value={cashflowMoney(cashflow?.income)} loading={cashflowQuery.isPending} />
+            <SummaryWell label={analysisCopy.monthlyExpense} value={cashflowMoney(cashflow?.expense)} loading={cashflowQuery.isPending} />
+          </div>
+          {cashflow?.unconverted.length ? (
+            <p className="mt-3 text-xs text-warning">{cashflow.unconverted.length}{analysisCopy.missingRatesSummary}</p>
+          ) : null}
+        </Card>
       </div>
-      {cashflow?.unconverted.length ? (
-        <p className="text-sm text-warning">{cashflow.unconverted.length}{analysisCopy.missingRatesSummary}</p>
-      ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-sm">{analysisCopy.totalTrend}</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              {trendQuery.data?.net_asset.some((value) => value < 0)
-                ? analysisCopy.noStack
-                : analysisCopy.stack}
-            </p>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <Card className="ledger-overview-trend xl:col-span-7">
+          <CardHeader className="gap-3 pb-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <CardTitle>{analysisCopy.trend90Days}</CardTitle>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {trendQuery.data?.net_asset.some((value) => value < 0) ? analysisCopy.noStack : analysisCopy.stack}
+                </p>
+              </div>
+              <CardActionLink to="/analytics?view=overview" label={analysisCopy.goAnalytics} />
+            </div>
+            {trendQuery.data?.dates.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                <TrendTag label={analysisCopy.asset} value={formatCurrency(latest.totalAsset, baseCurrency)} color="bg-primary" />
+                <TrendTag label={analysisCopy.net} value={formatCurrency(latest.netAsset, baseCurrency)} color="bg-positive" />
+                <TrendTag label={analysisCopy.debt} value={formatCurrency(latest.totalLiability, baseCurrency)} color="bg-negative" />
+              </div>
+            ) : null}
           </CardHeader>
           <CardContent>
             {trendQuery.isError && !isNetworkError(trendQuery.error) ? (
-              <div className="rounded-lg border border-negative/30 bg-negative-tint/70 p-4 text-sm text-negative">
+              <div className="rounded-xl border border-negative/30 bg-negative-tint/70 p-4 text-sm text-negative">
                 <p className="font-medium">{analysisCopy.trendError}</p>
                 <p className="mt-1 text-xs text-negative">{friendlyError(trendQuery.error)}</p>
               </div>
             ) : null}
             {trendUnavailable ? null : trendQuery.data ? (
-              trendQuery.data.dates.length > 0 ? <TrendView data={trendQuery.data} unit={settingsQuery.data?.base_currency ?? analysisCopy.base} /> : <p className="text-sm text-muted-foreground">{analysisCopy.noTrend}</p>
+              trendQuery.data.dates.length > 0 ? <TrendView data={trendQuery.data} unit={settingsQuery.data?.base_currency ?? analysisCopy.base} /> : <p className="ledger-well mt-3 p-4 text-sm text-muted-foreground">{analysisCopy.noTrend}</p>
             ) : (
-              <Skeleton className="h-[360px] w-full" />
+              <Skeleton className="h-[17rem] w-full" />
             )}
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="pb-1">
-            <CardTitle className="text-sm">{analysisCopy.highestAssets}</CardTitle>
+        <Card className="xl:col-span-5">
+          <CardHeader className="pb-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle>{analysisCopy.highestAssets}</CardTitle>
+                <p className="text-xs leading-relaxed text-muted-foreground">{analysisCopy.holdingShare}</p>
+              </div>
+              <CardActionLink to="/entry" label={analysisCopy.goHoldings} />
+            </div>
           </CardHeader>
           <CardContent>
             {holdingsQuery.isError && !isNetworkError(holdingsQuery.error) ? (
-              <div className="mb-3 rounded-lg border border-negative/30 bg-negative-tint/70 p-4 text-sm text-negative">
+              <div className="mb-3 rounded-xl border border-negative/30 bg-negative-tint/70 p-4 text-sm text-negative">
                 <p className="font-medium">{analysisCopy.holdingsError}</p>
                 <p className="mt-1 text-xs text-negative">{friendlyError(holdingsQuery.error)}</p>
               </div>
             ) : null}
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{analysisCopy.assetType}</TableHead>
-                  <TableHead className="text-right">{analysisCopy.baseAmount}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {holdingsUnavailable || holdingsQuery.isPending ? (
-                  <TableRow>
-                    <TableCell colSpan={2} className="text-center text-muted-foreground">
-                      {holdingsQuery.isPending ? analysisCopy.holdingsLoading : analysisCopy.readFailed}
-                    </TableCell>
-                  </TableRow>
-                ) : topAssets.length > 0 ? (
-                  topAssets.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell>
-                        <p className="font-medium">{item.name}</p>
-                        <p className="text-xs text-muted-foreground">{item.currency}</p>
-                      </TableCell>
-                      <TableCell className="text-right">{formatCurrency(item.amount_base, baseCurrency)}</TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={2} className="text-center text-muted-foreground">{analysisCopy.noData}</TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+            {holdingsUnavailable || holdingsQuery.isPending ? (
+              <p className="ledger-well mt-3 p-4 text-sm text-muted-foreground">
+                {holdingsQuery.isPending ? analysisCopy.holdingsLoading : analysisCopy.readFailed}
+              </p>
+            ) : topAssets.length ? (
+              <ol className="divide-y divide-border/70">
+                {topAssets.map((item, index) => {
+                  const share = holdingsTotal > 0 ? item.amount_base / holdingsTotal * 100 : 0;
+                  return <li key={item.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 py-2.5">
+                    <span aria-hidden="true" className="pt-0.5 font-mono text-xs font-semibold text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                        <p className="text-sm font-semibold">{item.name}</p>
+                        <FormattedAmount value={formatCurrency(item.amount_base, baseCurrency)} className="ml-auto text-sm" />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                        <Badge variant="subtle" className="px-1.5 py-0 font-mono text-[10px]">{item.currency}</Badge>
+                        <span className="flex items-center gap-1.5"><span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', memberColor(item.member_id).dot)} />
+                          {membersById.get(item.member_id) ?? analysisCopy.memberNumber(item.member_id)}
+                        </span>
+                        <span className="ml-auto font-mono tabular-nums">{formatPercent(share, 1)}</span>
+                      </div>
+                      <div aria-hidden="true" className="bg-hatch-subtle h-1.5 overflow-hidden rounded-full bg-surface-strong">
+                        <div className="h-full rounded-full bg-primary/80" style={{ width: Math.min(100, Math.max(0, share)) + '%' }} />
+                      </div>
+                    </div>
+                  </li>;
+                })}
+              </ol>
+            ) : <p className="ledger-well mt-3 p-4 text-sm text-muted-foreground">{analysisCopy.noData}</p>}
           </CardContent>
         </Card>
       </div>
 
       <Card>
-        <CardHeader className="pb-1">
-          <CardTitle className="text-sm">{analysisCopy.rebalanceWarning}</CardTitle>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-3">
+            <CardTitle>{analysisCopy.rebalanceWarning}</CardTitle>
+            <CardActionLink to="/entry" label={analysisCopy.navigateEntry} />
+          </div>
           {rebalanceQuery.data ? (
             <p className="text-xs text-muted-foreground">{analysisCopy.participating}{formatCurrency(rebalanceQuery.data.participating_amount, baseCurrency)}
               {' · '}{analysisCopy.excluded}{rebalanceQuery.data.excluded_count}{analysisCopy.itemUnit}{formatCurrency(rebalanceQuery.data.excluded_amount, baseCurrency)}
@@ -359,11 +402,11 @@ export function OverviewPage() {
               {rebalanceQuery.data.items.map((item) => (
                 <div
                   key={item.id}
-                  className="group min-w-0 rounded-2xl border border-border/60 bg-surface-subtle p-4 transition-all hover:bg-card hover:shadow-card"
+                  className="ledger-well group min-w-0 rounded-xl p-4"
                 >
                   <div className="mb-2 flex items-start justify-between gap-2">
                     <p className="min-w-0 break-words text-sm font-semibold">{item.name}</p>
-                    <Badge variant={item.status === '超配' ? 'danger' : 'success'}>
+                    <Badge dot variant={item.status === '超配' ? 'danger' : 'success'}>
                       {item.status}
                     </Badge>
                   </div>
@@ -371,29 +414,19 @@ export function OverviewPage() {
                     {item.adjustment_amount >= 0 ? analysisCopy.buyAdvice : analysisCopy.sellAdvice}
                   </p>
                   <p className={cn(
-                    'mt-1 text-xl font-semibold tabular-nums',
+                    'mt-1 break-words text-xl font-semibold tabular-nums lg:text-2xl 2xl:text-3xl',
                     item.adjustment_amount >= 0 ? 'text-positive' : 'text-negative'
                   )}>
-                    {formatCurrency(Math.abs(item.adjustment_amount), baseCurrency)}
+                    <FormattedAmount value={formatCurrency(Math.abs(item.adjustment_amount), baseCurrency)} />
                   </p>
-                  <div className="mt-3 flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
-                    <span>{analysisCopy.current}{formatPercent(item.current_ratio)}</span>
-                    <span>{analysisCopy.allocationTarget} {formatPercent(item.target_ratio)}</span>
-                    <span>{analysisCopy.deviation}{formatPercent(item.deviation)}</span>
+                  <div className="mt-3 space-y-2">
+                    <AllocationTrack label={analysisCopy.current} ratio={item.current_ratio} />
+                    <AllocationTrack label={analysisCopy.allocationTarget} ratio={item.target_ratio} target />
+                    <p className="text-xs text-muted-foreground">{analysisCopy.deviation}{formatPercent(item.deviation)}</p>
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-                    <div className="rounded-lg bg-background/70 p-2">
-                      <p className="text-muted-foreground">{analysisCopy.currentAmount}</p>
-                      <p className="mt-1 font-medium tabular-nums">
-                        {formatCurrency(item.current_amount, baseCurrency)}
-                      </p>
-                    </div>
-                    <div className="rounded-lg bg-background/70 p-2">
-                      <p className="text-muted-foreground">{analysisCopy.targetAmount}</p>
-                      <p className="mt-1 font-medium tabular-nums">
-                        {formatCurrency(item.target_amount, baseCurrency)}
-                      </p>
-                    </div>
+                  <div className="mt-3 grid gap-2 min-[440px]:grid-cols-2">
+                    <SummaryWell label={analysisCopy.currentAmount} value={formatCurrency(item.current_amount, baseCurrency)} className="bg-card" />
+                    <SummaryWell label={analysisCopy.targetAmount} value={formatCurrency(item.target_amount, baseCurrency)} className="bg-card" />
                   </div>
                 </div>
               ))}
@@ -408,60 +441,41 @@ export function OverviewPage() {
   );
 }
 
-function MetricCard({
-  title,
-  value,
-  delta,
-  positive,
-  icon,
-  loading,
-  color,
-  caption,
-}: {
-  title: string;
-  value: string;
-  delta?: string;
-  positive?: boolean;
-  icon: ReactNode;
-  loading: boolean;
-  color?: string;
-  caption?: string;
+function Delta({ value, liability = false, concise = false }: { value: number | null; liability?: boolean; concise?: boolean }) {
+  if (value == null || !Number.isFinite(value)) return null;
+  const Icon = value < 0 ? ArrowDownRight : ArrowUpRight;
+  const variant = value === 0 ? 'subtle' : (liability ? value < 0 : value > 0) ? 'success' : 'danger';
+  return <Badge variant={variant} className={cn('font-mono tabular-nums', concise && 'px-1.5 py-0 text-[10px]')}>
+    {value !== 0 && <Icon aria-hidden="true" size={12} />}
+    {formatDelta(value)}
+    <span className={concise ? 'sr-only' : 'font-sans font-medium'}>{analysisCopy.previous}</span>
+  </Badge>;
+}
+
+function SummaryWell({ label, value, delta, liability, loading, className }: {
+  label: string; value: string; delta?: number | null; liability?: boolean; loading?: boolean; className?: string;
 }) {
-  return (
-    <Card className="h-full">
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            {title}
-          </CardTitle>
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-accent-foreground" style={color ? { color, backgroundColor: 'hsl(var(--secondary))' } : undefined}>
-            {icon}
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <Skeleton className="h-9 w-32" />
-        ) : (
-          <p className="break-words text-xl font-semibold tracking-tight tabular-nums text-foreground lg:text-2xl 2xl:text-3xl" style={{ color }}>{value}</p>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-          {caption ? <span className="text-muted-foreground">{caption}</span> : <>
-          <span
-            className={cn(
-              'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-medium',
-              positive
-                ? 'bg-positive-tint text-positive'
-                : 'bg-negative-tint text-negative'
-            )}
-          >
-            {positive ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-            {delta}
-          </span>
-          <span className="text-muted-foreground">{analysisCopy.previous}</span>
-          </>}
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <div className={cn('ledger-well space-y-1.5 px-3 py-2.5', className)}>
+    <p className="text-xs leading-relaxed text-muted-foreground">{label}</p>
+    {loading ? <Skeleton className="h-5 w-24" /> : <FormattedAmount value={value} className="block text-base leading-tight tracking-tight" />}
+    {delta != null && <Delta value={delta} liability={liability} concise />}
+  </div>;
+}
+
+function TrendTag({ label, value, color }: { label: string; value: string; color: string }) {
+  return <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-border/65 bg-surface-subtle px-2 py-1 text-xs text-muted-foreground">
+    <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', color)} />
+    {label}<FormattedAmount value={value} className="text-foreground" />
+  </span>;
+}
+
+function AllocationTrack({ label, ratio, target }: { label: string; ratio: number; target?: boolean }) {
+  return <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(3.75rem,auto)] items-center gap-2 text-xs text-muted-foreground">
+    <span>{label}</span>
+    <div aria-hidden="true" className="bg-hatch-subtle h-1.5 overflow-hidden rounded-full bg-surface-strong">
+      <div className={cn('h-full rounded-full', target ? 'bg-hatch-subtle bg-primary/20' : 'bg-primary')}
+        style={{ width: Math.min(100, Math.max(0, ratio)) + '%' }} />
+    </div>
+    <span className="text-right font-mono tabular-nums">{formatPercent(ratio, 1)}</span>
+  </div>;
 }

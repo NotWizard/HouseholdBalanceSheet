@@ -107,6 +107,7 @@ export function cashflowFlow(data: CashflowAnalytics) {
     nodes: nodes.map((node) => ({
       ...node,
       itemStyle: {
+        borderRadius: 4,
         color:
           node.name === 'pool'
             ? CASHFLOW_COLORS.pool

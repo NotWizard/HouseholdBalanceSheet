@@ -9,7 +9,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(({ classNa
   return (
     <textarea
       className={cn(
-        fieldStyle, 'min-h-20',
+        fieldStyle, 'min-h-20 resize-y leading-relaxed',
         className
       )}
       ref={ref}

@@ -459,7 +459,7 @@ export function EntryPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={entryCopy.title}
         description={entryCopy.description}
@@ -479,9 +479,18 @@ export function EntryPage() {
         </Card>
       ) : null}
 
+      <EntryTargetRatioSummary
+        hasLoadedHoldings={hasLoadedHoldings}
+        memberSummaries={memberSummaries}
+        overview={memberAllocationOverview}
+        focusedMemberId={focusedMemberId}
+        onFocusMember={handleFocusMember}
+        onOpenNormalize={handleOpenNormalize}
+      />
+
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">{entryCopy.list}</CardTitle>
+          <CardTitle>{entryCopy.list}</CardTitle>
         </CardHeader>
         <CardContent>
           {[membersQuery, holdingsQuery, assetCategoryQuery, liabilityCategoryQuery].filter((query) => query.isError).map((query, index) => (
@@ -495,14 +504,6 @@ export function EntryPage() {
               {actionError}
             </div>
           ) : null}
-          <EntryTargetRatioSummary
-            hasLoadedHoldings={hasLoadedHoldings}
-            memberSummaries={memberSummaries}
-            overview={memberAllocationOverview}
-            focusedMemberId={focusedMemberId}
-            onFocusMember={handleFocusMember}
-            onOpenNormalize={handleOpenNormalize}
-          />
           <EntryFiltersBar
             keyword={keyword}
             memberFilter={memberFilter}

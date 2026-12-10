@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight, FileClock } from 'lucide-react';
 import { agentCopy as c } from '../../content/agentCopy';
 import { importsCopy } from '../../content/importsCopy';
 import { fetchPendingAgentDrafts } from '../../services/ai';
@@ -43,21 +44,21 @@ export function AgentDraftQueue({ timezone }: { timezone?: string }) {
         ) : pending.isLoading ? (
           <p className="text-sm text-muted-foreground">{importsCopy.loading}</p>
         ) : !pending.data?.length ? (
-          <>
-            <p className="text-sm text-muted-foreground">{c.queueEmpty}</p>
-            <Link to="/settings" className="text-sm text-primary underline">
-              {c.manage}
+          <div className="ledger-well flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><FileClock size={17} aria-hidden="true" />{c.queueEmpty}</p>
+            <Link to="/settings" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              {c.manage}<ArrowUpRight size={15} aria-hidden="true" />
             </Link>
-          </>
+          </div>
         ) : (
           <ul className="space-y-3">
             {pending.data.map((row) => (
               <li
                 key={row.id}
-                className="flex flex-wrap items-center justify-between gap-3"
+                className="ledger-well flex flex-wrap items-center justify-between gap-3 p-3.5"
               >
                 <div className="min-w-0">
-                  <p className="break-words text-sm font-medium">
+                  <p className="break-words text-sm font-semibold">
                     {row.filename} ·{' '}
                     {row.domain === 'assets'
                       ? importsCopy.assets
@@ -72,7 +73,7 @@ export function AgentDraftQueue({ timezone }: { timezone?: string }) {
                   to={'/import?batch=' + encodeURIComponent(row.id)}
                   className={buttonVariants({ variant: 'outline', size: 'sm' })}
                 >
-                  {c.open}
+                  {c.open}<ArrowUpRight size={15} aria-hidden="true" />
                 </Link>
               </li>
             ))}

@@ -4,6 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, UsersRound } from 'lucide-react';
 
 import { Button } from '../components/ui/button';
+import { Badge } from '../components/ui/badge';
+import { memberColor } from '../lib/memberColors';
+import { cn } from '../lib/cn';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
@@ -78,14 +81,14 @@ export function MembersPage() {
         description={membersCopy.description}
       />
 
-      <Card className="max-w-3xl">
+      <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">{membersCopy.createSection}</CardTitle>
+          <CardTitle>{membersCopy.createSection}</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={(event) => { event.preventDefault(); handleCreate(); }}>
-            <label htmlFor="member-name" className="mb-1 block text-sm">{formCopy.memberName}</label>
-            <div className="flex flex-col gap-2 sm:flex-row">
+          <form className="ledger-well p-3 sm:p-4" onSubmit={(event) => { event.preventDefault(); handleCreate(); }}>
+            <label htmlFor="member-name" className="mb-1.5 block text-sm font-medium">{formCopy.memberName}</label>
+            <div className="flex flex-wrap gap-2.5">
             <Input
               id="member-name"
               ref={nameInput}
@@ -96,7 +99,7 @@ export function MembersPage() {
               value={newMemberName}
               onChange={(event) => { setNewMemberName(event.target.value); setError(null); setNotice(''); }}
               placeholder={membersCopy.namePlaceholder}
-              className="sm:max-w-xs"
+              className="min-w-0 flex-[1_1_14rem] sm:max-w-sm"
             />
             <Button type="submit" disabled={createMutation.isPending} aria-busy={createMutation.isPending}>
               <Plus className="mr-2 h-4 w-4" />{membersCopy.add}</Button>
@@ -109,7 +112,10 @@ export function MembersPage() {
 
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">{membersCopy.list}</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>{membersCopy.list}</CardTitle>
+            {membersQuery.data && <Badge variant="subtle" className="tabular-nums">{membersCopy.count(members.length)}</Badge>}
+          </div>
         </CardHeader>
         <CardContent>
           {membersQuery.isError ? (
@@ -137,7 +143,14 @@ export function MembersPage() {
               ) : (
                 members.map((member) => (
                   <TableRow key={member.id}>
-                    <TableCell className="font-medium">{member.name}</TableCell>
+                    <TableCell className="font-semibold">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span aria-hidden="true" className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-xl', memberColor(member.id).tint)}>
+                          <span className={cn('h-2.5 w-2.5 rounded-full', memberColor(member.id).dot)} />
+                        </span>
+                        <span className="min-w-0 break-words">{member.name}</span>
+                      </div>
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button variant="ghost" size="icon" disabled={deleteMutation.isPending} onClick={() => handleDelete(member.id, member.name)} aria-label={membersCopy.deleteLabel(member.name)}>
                         <Trash2 className="h-4 w-4 text-negative" />

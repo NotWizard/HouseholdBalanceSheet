@@ -110,7 +110,7 @@ export function Tooltip({ content, label = uiText.showHelp, className }: Tooltip
               id={tooltipId}
               role="tooltip"
               data-placement={position?.placement}
-              className="fixed inset-auto z-[60] m-0 w-52 max-w-[calc(100vw-1rem)] overflow-visible break-words rounded-lg border bg-popover text-xs leading-5 text-popover-foreground shadow-elevated before:absolute before:inset-x-0 before:h-2 data-[placement=bottom]:before:bottom-full data-[placement=top]:before:top-full"
+              className="fixed inset-auto z-[60] m-0 w-52 max-w-[calc(100vw-1rem)] overflow-visible break-words rounded-xl border bg-popover text-xs leading-5 text-popover-foreground shadow-elevated before:absolute before:inset-x-0 before:h-2 data-[placement=bottom]:before:bottom-full data-[placement=top]:before:top-full"
               style={
                 position
                   ? { left: position.left, top: position.top }

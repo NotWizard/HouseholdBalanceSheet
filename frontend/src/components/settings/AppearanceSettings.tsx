@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
+import { MonitorCog } from 'lucide-react';
 import { shellCopy } from '../../content/shell';
+import { settingsCopy } from '../../content/settingsCopy';
 import { Select } from '../ui/select';
-import { Card, CardContent } from '../ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 
 const choices = ['system', 'light', 'dark'] as const;
 const options = choices.map(value => ({ value, label: shellCopy[value] }));
@@ -13,9 +15,16 @@ function subscribe(listener: () => void) {
 
 export function AppearanceSettings() {
   const value = useSyncExternalStore(subscribe, () => document.documentElement.dataset.theme ?? 'system');
-  return <Card><CardContent className="flex flex-wrap items-center justify-between gap-4">
-    <label htmlFor="appearance" className="text-sm font-semibold">{shellCopy.theme}</label>
-    <Select id="appearance" value={value} options={options} onChange={event =>
-      window.dispatchEvent(new CustomEvent('homefolio:appearance', { detail: event.target.value }))} />
-  </CardContent></Card>;
+  return <Card>
+    <CardHeader className="pb-3"><CardTitle>{settingsCopy.appearanceSection}</CardTitle></CardHeader>
+    <CardContent>
+      <div className="ledger-well flex flex-wrap items-center justify-between gap-3 p-3">
+        <label htmlFor="appearance" className="flex items-center gap-2 text-sm font-semibold">
+          <MonitorCog size={17} aria-hidden="true" className="text-muted-foreground" />{shellCopy.theme}
+        </label>
+        <Select id="appearance" wrapperClassName="min-w-[8.5rem]" value={value} options={options} onChange={event =>
+          window.dispatchEvent(new CustomEvent('homefolio:appearance', { detail: event.target.value }))} />
+      </div>
+    </CardContent>
+  </Card>;
 }

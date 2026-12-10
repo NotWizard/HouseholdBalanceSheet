@@ -1,3 +1,4 @@
+import { UsersRound } from 'lucide-react';
 import { analysisCopy } from '../../content/analytics.ts';
 import { lazy, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +18,8 @@ import { postJSON } from '../../services/apiClient';
 import { queryKeys } from '../../services/holdingRelatedQueries';
 import { formatCurrency } from '../../utils/format';
 import { formatError } from '../../utils/formatError';
+import { memberColor } from '../../lib/memberColors';
+import { FormattedAmount } from '../ui/FormattedAmount';
 import { CASHFLOW_COLORS } from '../../lib/financialColors';
 
 const CashflowSankey = lazy(() => import('../charts/CashflowSankey').then(m => ({ default: m.CashflowSankey })));
@@ -43,33 +46,37 @@ export function CashflowAnalyticsSection() {
     flow = data ? cashflowFlow(data) : null;
   return (
     <div className="min-w-0 space-y-5 break-words">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          aria-pressed={selected === null}
-          variant={selected === null ? 'default' : 'outline'}
-          onClick={() => setSelected(null)}
-        >
-          {analysisCopy.allMembers}
-        </Button>
-        {members.data?.map((member) => (
+      <div className="ledger-well flex flex-wrap items-center justify-between gap-3 p-2.5">
+        <div className="flex min-w-0 flex-wrap gap-1.5">
           <Button
-            key={member.id}
-            className="h-auto min-h-10 max-w-full whitespace-normal text-left"
-            aria-pressed={ids.includes(member.id)}
-            variant={ids.includes(member.id) ? 'default' : 'outline'}
-            onClick={() => {
-              if (ids.includes(member.id) && ids.length === 1) return;
-              setSelected(
-                ids.includes(member.id)
-                  ? ids.filter((id) => id !== member.id)
-                  : [...ids, member.id],
-              );
-            }}
+            aria-pressed={selected === null}
+            variant="ghost"
+            className="ledger-member-chip rounded-full border border-border/70 bg-card"
+            onClick={() => setSelected(null)}
           >
-            <span className="min-w-0 break-words">{member.name}</span>
+            <UsersRound aria-hidden="true" size={15} />{analysisCopy.allMembers}
           </Button>
-        ))}
-        <label className="flex items-center gap-2 text-sm">{analysisCopy.grain}<Select
+          {members.data?.map((member) => (
+            <Button
+              key={member.id}
+              className="ledger-member-chip h-auto min-h-10 max-w-full whitespace-normal text-left rounded-full border border-border/70 bg-card"
+              aria-pressed={ids.includes(member.id)}
+              variant="ghost"
+              onClick={() => {
+                if (ids.includes(member.id) && ids.length === 1) return;
+                setSelected(
+                  ids.includes(member.id)
+                    ? ids.filter((id) => id !== member.id)
+                    : [...ids, member.id],
+                );
+              }}
+            >
+              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${memberColor(member.id).dot}`} />
+              <span className="min-w-0 break-words">{member.name}</span>
+            </Button>
+          ))}
+        </div>
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">{analysisCopy.grain}<Select
             value={grain}
             onChange={(event) => setGrain(event.target.value)}
             options={[
@@ -130,21 +137,16 @@ export function CashflowAnalyticsSection() {
                   .map((row) => (
                     <button
                       key={row.name}
-                      className="block w-full text-left"
+                      className="block w-full rounded-md text-left"
                       onClick={() => setCategory(row.name)}
                     >
                       <div className="flex justify-between gap-3 text-sm">
                         <span>{row.name}</span>
-                        <span className="tabular-nums">
-                          {formatCurrency(
-                            Number(row.amount),
-                            data.base_currency,
-                          )}
-                        </span>
+                        <FormattedAmount value={formatCurrency(Number(row.amount), data.base_currency)} />
                       </div>
-                      <div className="mt-2 h-2 rounded bg-secondary">
+                      <div className="bg-hatch-subtle mt-2 h-2 rounded-full bg-surface-strong">
                         <div
-                          className="h-2 rounded"
+                          className="h-2 rounded-full"
                           style={{
                             backgroundColor: CASHFLOW_COLORS.expense,
                             width: `${(Number(row.amount) / Math.max(1, Number(data.expense))) * 100}%`,

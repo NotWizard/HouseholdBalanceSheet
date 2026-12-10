@@ -136,19 +136,19 @@ function CategoryTreePickerBase({
         aria-expanded={open}
         onClick={() => (open ? closePicker() : openPicker())}
         className={cn(
-          'flex h-10 w-full items-center justify-between rounded-lg border bg-card pl-3 pr-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+          'flex h-10 w-full items-center justify-between rounded-xl border border-input bg-card pl-3 pr-3 dark:bg-surface-subtle text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
           !resolvedPath && 'text-muted-foreground'
         )}
       >
         <span id={id + '-value'} className="min-w-0 truncate">{triggerLabel}</span>
         <ChevronDown
           aria-hidden="true"
-          className={cn('ml-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
+          className={cn('ml-2 h-4 w-4 shrink-0 text-muted-foreground motion-safe:transition-transform', open && 'rotate-180')}
         />
       </button>
 
       {open ? (
-        <div id={id + '-panel'} className="mt-2 overflow-hidden rounded-xl border bg-card shadow-card">
+        <div id={id + '-panel'} className="mt-2 overflow-hidden rounded-xl border bg-popover shadow-elevated">
           {/* Tab */}
           <div className="flex gap-1 p-2">
             {(['asset', 'liability'] as const).map((t) => (
@@ -216,7 +216,7 @@ function CategoryTreePickerBase({
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder={entryCopy.categorySearch}
-              className="h-9 w-full rounded-md border border-border bg-card pl-8 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 w-full rounded-xl border border-input bg-surface-subtle pl-8 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 

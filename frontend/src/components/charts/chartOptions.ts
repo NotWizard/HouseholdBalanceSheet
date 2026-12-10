@@ -15,7 +15,6 @@ import {
   CURRENCY_BREAKDOWN_LABEL_LAYOUT,
   CURRENCY_BREAKDOWN_LABEL_LINE,
   CURRENCY_EXPOSURE_CHART_GRID,
-  SANKEY_MEMBER_NODE_COLOR,
   SANKEY_SERIES_FRAME,
   TREND_CHART_GRID,
   VOLATILITY_CHART_GRID,
@@ -43,6 +42,15 @@ type TooltipParams = {
 };
 
 const MISSING_CORRELATION = 2;
+const chartInk = 'hsl(var(--foreground))';
+const chartMuted = 'hsl(var(--muted-foreground))';
+const splitGrid = { lineStyle: { color: 'hsl(var(--chart-grid))', type: 'dashed' } };
+
+function gradient(color: string, top: number, bottom: number) {
+  const alpha = (amount: number) => color.replace(/\)$/, ` / ${amount})`);
+  return { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+    colorStops: [{ offset: 0, color: alpha(top) }, { offset: 1, color: alpha(bottom) }] };
+}
 
 // Sankey label formatter 提到模块顶层，避免每个节点都创建一个新闭包 formatter
 // （节点数百时这是 N 个 captured-this 函数 + 持有 node 引用，妨碍 GC）。
@@ -80,7 +88,7 @@ function getNodeStage(node: SankeyNode): string {
 }
 
 function getNodeColor(node: SankeyNode): string {
-  if (node.node_type === 'member') return SANKEY_MEMBER_NODE_COLOR;
+  if (node.node_type === 'member') return 'hsl(var(--chart-neutral))';
   if (node.holding_type === 'liability') {
     return node.node_type === 'category' ? FINANCIAL_COLORS.liability : LIABILITY_COLORS[3];
   }
@@ -88,7 +96,7 @@ function getNodeColor(node: SankeyNode): string {
 }
 
 function getNodeBorderColor(node: SankeyNode): string {
-  if (node.node_type === 'member') return '#cbd5e1';
+  if (node.node_type === 'member') return 'hsl(var(--border))';
   if (node.holding_type === 'liability') {
     return LIABILITY_COLORS[1];
   }
@@ -211,69 +219,57 @@ export function buildTrendChartOption({
   totalLiability,
   netAsset,
 }: TrendChartArgs) {
-  const stacked = dates.length > 0 && netAsset.every((value) => value >= 0);
+  const stacked = dates.length > 0 && netAsset.every(value => value >= 0);
   return {
-    tooltip: { trigger: 'axis', confine: true, order: 'seriesDesc' },
+    tooltip: {
+      trigger: 'axis', order: 'seriesDesc',
+      axisPointer: { type: 'line', lineStyle: { color: 'hsl(var(--primary) / .56)', type: 'dashed' } },
+    },
     legend: {
       data: [analysisCopy.asset, analysisCopy.debt, analysisCopy.net],
       icon: 'roundRect', itemWidth: 14, itemHeight: 4, itemGap: 16,
       selectedMode: !stacked,
       top: 6,
-      textStyle: { color: 'hsl(var(--muted-foreground))' },
+      textStyle: { color: chartMuted },
     },
     grid: TREND_CHART_GRID,
     xAxis: {
       type: 'category',
       data: dates,
       boundaryGap: false,
-      axisLine: { lineStyle: { color: 'hsl(var(--border))' } },
-      axisLabel: { color: 'hsl(var(--muted-foreground))', hideOverlap: true, margin: 12 },
+      axisLine: { lineStyle: { color: 'hsl(var(--chart-grid))' } },
+      axisTick: { show: false },
+      axisLabel: { color: chartMuted, hideOverlap: true, margin: 12 },
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: 'hsl(var(--border))', type: 'dashed' } },
+      splitLine: splitGrid,
       axisLabel: {
-        color: 'hsl(var(--muted-foreground))',
+        color: chartMuted,
         formatter: (value: number) => formatAxisValue(value),
         margin: 12,
       },
     },
     series: [
-      {
-        name: analysisCopy.net,
-        type: 'line',
-        smooth: false,
-        symbol: 'circle',
-        showSymbol: false,
-        stack: stacked ? 'balance-sheet' : undefined,
-        itemStyle: { color: FINANCIAL_COLORS.netAsset },
-        lineStyle: { width: 2.4, color: FINANCIAL_COLORS.netAsset },
-        areaStyle: stacked ? { color: FINANCIAL_COLORS.netAsset, opacity: 0.2 } : undefined,
-        data: netAsset,
-      },
-      {
-        name: analysisCopy.debt,
-        type: 'line',
-        smooth: false,
-        symbol: 'circle',
-        showSymbol: false,
-        stack: stacked ? 'balance-sheet' : undefined,
-        itemStyle: { color: FINANCIAL_COLORS.liability },
-        lineStyle: { width: stacked ? 0 : 2.2, color: FINANCIAL_COLORS.liability },
-        areaStyle: stacked ? { color: FINANCIAL_COLORS.liability, opacity: 0.2 } : undefined,
-        data: totalLiability,
-      },
-      {
-        name: analysisCopy.asset,
-        type: 'line',
-        smooth: false,
-        symbol: 'circle',
-        showSymbol: false,
-        z: 3,
-        itemStyle: { color: FINANCIAL_COLORS.asset },
-        lineStyle: { width: 2.8, color: FINANCIAL_COLORS.asset },
-        data: totalAsset,
-      },
+      ...([
+        { name: analysisCopy.net, data: netAsset, color: FINANCIAL_COLORS.netAsset, z: 3, area: .20 },
+        { name: analysisCopy.debt, data: totalLiability, color: FINANCIAL_COLORS.liability, z: 2, area: .16 },
+        { name: analysisCopy.asset, data: totalAsset, color: FINANCIAL_COLORS.asset, z: 4, area: 0 },
+      ] as const).map(series => ({
+        name: series.name, data: series.data, type: 'line', z: series.z,
+        smooth: .32, smoothMonotone: 'x', symbol: 'circle', symbolSize: 7, showSymbol: dates.length === 1,
+        stack: stacked && series.area ? 'balance-sheet' : undefined,
+        itemStyle: { color: series.color, borderColor: 'hsl(var(--card))', borderWidth: 1.5 },
+        lineStyle: { color: series.color, width: series.name === analysisCopy.debt ? stacked ? 0 : 1.8 : 2.5, type: series.name === analysisCopy.debt ? 'dashed' : 'solid' },
+        areaStyle: stacked && series.area ? { color: gradient(series.color, series.area, .025), opacity: 1 } : undefined,
+        emphasis: { itemStyle: { shadowColor: series.color, shadowBlur: 8 } },
+      })),
+      // When the balance composition is stacked, retain an exact debt baseline.
+      ...(stacked && dates.length > 1 ? [{
+        type: 'line', data: totalLiability, z: 3, smooth: .32, smoothMonotone: 'x',
+        symbol: 'none', silent: true, tooltip: { show: false, trigger: 'none' },
+        lineStyle: { color: FINANCIAL_COLORS.liability, width: 1.5, type: 'dashed' },
+      }] : []),
     ],
   };
 }
@@ -310,8 +306,8 @@ export function buildVolatilityChartOption(data: VolatilityItem[]) {
       },
     },
     grid: VOLATILITY_CHART_GRID,
-    xAxis: { type: 'value', axisLabel: { formatter: '{value}%', color: 'hsl(var(--muted-foreground))' },
-      splitLine: { lineStyle: { color: 'hsl(var(--border))', type: 'dashed' } } },
+    xAxis: { type: 'value', axisLabel: { formatter: '{value}%', color: chartMuted },
+      splitLine: splitGrid },
     yAxis: { type: 'category', inverse: true, data: labels,
       axisLine: { show: false }, axisTick: { show: false },
       axisLabel: { interval: 0, width: 96, overflow: 'truncate', color: 'hsl(var(--foreground))' } },
@@ -321,8 +317,8 @@ export function buildVolatilityChartOption(data: VolatilityItem[]) {
         data: values, barMaxWidth: 14,
         label: { show: true, position: 'right', color: 'hsl(var(--foreground))', formatter: '{c}%' },
         itemStyle: {
-          color: FINANCIAL_COLORS.asset,
-          borderRadius: [6, 6, 0, 0],
+          color: gradient(FINANCIAL_COLORS.asset, .88, .65),
+          borderRadius: [0, 6, 6, 0],
         },
       },
     ],
@@ -370,9 +366,10 @@ export function buildCorrelationHeatmapOption(data: CorrelationData) {
     xAxis: {
       type: 'category',
       data: data.assets,
-      splitArea: { show: true },
+      axisLine: { show: false },
+      axisTick: { show: false },
       axisLabel: {
-        color: 'hsl(var(--muted-foreground))',
+        color: chartMuted,
         interval: 0,
         rotate: xRotate,
         width: 104,
@@ -385,7 +382,8 @@ export function buildCorrelationHeatmapOption(data: CorrelationData) {
     yAxis: {
       type: 'category',
       data: data.assets,
-      splitArea: { show: true },
+      axisLine: { show: false },
+      axisTick: { show: false },
       axisLabel: { ...CORRELATION_HEATMAP_Y_AXIS_LABEL, fontSize: axisFontSize },
     },
     visualMap: {
@@ -397,18 +395,19 @@ export function buildCorrelationHeatmapOption(data: CorrelationData) {
       left: 'center',
       bottom: 12,
       inRange: {
-        color: ['#3f8efc', '#f7f8ff', '#f76f8e'],
+        color: ['hsl(var(--heatmap-inverse))', 'hsl(var(--heatmap-neutral))', 'hsl(var(--heatmap-aligned))'],
       },
       outOfRange: {
-        color: ['#d8dbe8'],
+        color: ['hsl(var(--surface-strong))'],
       },
     },
     series: [
       {
         type: 'heatmap',
         data: matrixData,
+        itemStyle: { borderRadius: 6, borderWidth: 2, borderColor: 'hsl(var(--card))' },
         label: {
-          show: showCellLabel,
+          show: showCellLabel, color: chartInk,
           fontSize: 10,
           formatter: (params: { value: [number, number, number] }) =>
             params.value[2] === MISSING_CORRELATION ? 'N/A' : params.value[2].toFixed(2),
@@ -454,27 +453,30 @@ export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCu
         // axisValue 是用户录入的币种代码，需转义；seriesName 为固定中文文案
         const lines = [escapeHtml(`${params[0].axisValue}`)];
         for (const item of params) {
-          lines.push(`${item.seriesName}：${formatCurrency(item.value, baseCurrency)}`);
+          const color = item.seriesName === analysisCopy.assetType ? FINANCIAL_COLORS.asset
+            : item.seriesName === analysisCopy.debtType ? FINANCIAL_COLORS.liability : FINANCIAL_COLORS.netAsset;
+          lines.push(`<span style="display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:${color}"></span>${item.seriesName}：${formatCurrency(item.value, baseCurrency)}`);
         }
         return lines.join('<br/>');
       },
     },
-    legend: { data: [analysisCopy.assetType, analysisCopy.debtType, analysisCopy.net], itemWidth: 12, itemHeight: 7, itemGap: 16, top: 6, left: 8, textStyle: { color: 'hsl(var(--muted-foreground))' } },
+    legend: { data: [analysisCopy.assetType, analysisCopy.debtType, analysisCopy.net], itemWidth: 12, itemHeight: 7, itemGap: 16, top: 6, left: 8, textStyle: { color: chartMuted } },
     grid: CURRENCY_EXPOSURE_CHART_GRID,
     xAxis: {
       type: 'category',
       data: labels,
-      axisLabel: { color: 'hsl(var(--muted-foreground))', margin: 12 },
-      axisLine: { lineStyle: { color: 'hsl(var(--border))' } },
+      axisLabel: { color: chartMuted, margin: 12 },
+      axisLine: { lineStyle: { color: 'hsl(var(--chart-grid))' } },
+      axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
       axisLabel: {
-        color: 'hsl(var(--muted-foreground))',
+        color: chartMuted,
         formatter: (value: number) => formatAxisValue(value),
         margin: 12,
       },
-      splitLine: { lineStyle: { color: 'hsl(var(--border))', type: 'dashed' } },
+      splitLine: splitGrid,
     },
     graphic: data.length
       ? undefined
@@ -487,25 +489,26 @@ export function buildCurrencyExposureChartOption(data: CurrencySummary[], baseCu
     series: [
       {
         name: analysisCopy.assetType,
-        type: 'bar', barMaxWidth: 56,
+        type: 'bar', barMaxWidth: 28,
         label: valueLabel,
         data: data.map((item) => item.total_asset_base),
         itemStyle: { color: FINANCIAL_COLORS.asset, borderRadius: [6, 6, 0, 0] },
       },
       {
         name: analysisCopy.debtType,
-        type: 'bar', barMaxWidth: 56,
+        type: 'bar', barMaxWidth: 28,
         label: valueLabel,
         data: data.map((item) => item.total_liability_base),
         itemStyle: { color: FINANCIAL_COLORS.liability, borderRadius: [6, 6, 0, 0] },
       },
       {
         name: analysisCopy.net,
-        type: 'bar', barMaxWidth: 56,
+        type: 'bar', barMaxWidth: 28,
         label: valueLabel,
         data: data.map((item) => ({
           value: item.net_asset_base,
           label: { position: item.net_asset_base < 0 ? 'bottom' : 'top' },
+          ...(item.net_asset_base < 0 ? { itemStyle: { borderRadius: [0, 0, 6, 6] } } : {}),
         })),
         itemStyle: { color: FINANCIAL_COLORS.netAsset, borderRadius: [6, 6, 0, 0] },
       },
@@ -523,7 +526,7 @@ export function buildCurrencyBreakdownChartOption(
       query: { maxWidth: 420 },
       option: {
         series: [{
-          radius: ['44%', '65%'],
+          radius: ['50%', '71%'],
           label: { width: 60, alignTo: 'edge', edgeDistance: 4 },
           labelLine: { length: 10, length2: 6 },
         }],
@@ -552,7 +555,7 @@ export function buildCurrencyBreakdownChartOption(
         extraCssText: 'max-width:min(240px, calc(100vw - 96px));white-space:normal;overflow-wrap:anywhere;',
         formatter: ({ name }: { name: string }) => escapeHtml(name),
       },
-      textStyle: { color: 'hsl(var(--muted-foreground))', width: 160, overflow: 'truncate' },
+      textStyle: { color: chartMuted, width: 160, overflow: 'truncate' },
     },
     graphic: items.length
       ? { type: 'text', left: 'center', top: '37%', silent: true,
@@ -566,9 +569,10 @@ export function buildCurrencyBreakdownChartOption(
     series: [
       {
         type: 'pie',
-        radius: ['46%', '72%'],
+        radius: ['58%', '78%'],
+        padAngle: 2,
         center: ['50%', '40%'],
-        itemStyle: { borderWidth: 2, borderColor: 'hsl(var(--card))', borderRadius: 3 },
+        itemStyle: { borderWidth: 2, borderColor: 'hsl(var(--card))', borderRadius: 6 },
         startAngle: items.length === 1 ? 180 : 90,
         avoidLabelOverlap: true,
         minShowLabelAngle: 2,
@@ -627,9 +631,9 @@ export function buildSankeyChartOption(data: SankeyData) {
         show: showLabel,
         position: getLabelPosition(node),
         align: getLabelAlign(node),
-        color: isMember ? '#0f172a' : 'hsl(var(--foreground))',
-        backgroundColor: isMember ? 'rgba(248,250,252,0.96)' : 'transparent',
-        borderColor: isMember ? '#334155' : 'transparent',
+        color: chartInk,
+        backgroundColor: isMember ? 'hsl(var(--popover))' : 'transparent',
+        borderColor: isMember ? 'hsl(var(--border))' : 'transparent',
         borderWidth: isMember ? 1 : 0,
         borderRadius: isMember ? 999 : 0,
         padding: isMember ? [4, 8] : 0,
@@ -705,11 +709,6 @@ export function buildSankeyChartOption(data: SankeyData) {
         data: echartsNodes,
         links: data.links,
         emphasis: { focus: 'adjacency' },
-        lineStyle: {
-          color: 'gradient',
-          curveness: 0.44,
-          opacity: 0.22,
-        },
         nodeGap: layout.nodeGap,
         nodeWidth: layout.nodeWidth,
         label: { show: false },

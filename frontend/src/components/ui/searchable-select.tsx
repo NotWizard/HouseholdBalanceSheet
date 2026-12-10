@@ -111,7 +111,7 @@ export const SearchableSelect = React.forwardRef<HTMLInputElement, SearchableSel
           <button
             type="button" tabIndex={-1} disabled={disabled} aria-label={uiText.toggleOptions}
             aria-expanded={open} aria-controls={open ? listId : undefined}
-            className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+            className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-xl text-muted-foreground hover:text-foreground"
             onMouseDown={event => event.preventDefault()}
             onClick={() => { input.current?.focus(); if (open) setOpen(false); else begin(); }}
           >
@@ -120,7 +120,7 @@ export const SearchableSelect = React.forwardRef<HTMLInputElement, SearchableSel
         </div>
         {open && (
           <ul ref={list} id={listId} role="listbox" aria-label={label ?? placeholder}
-            className="mt-1 max-h-60 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1 text-popover-foreground shadow-elevated"
+            className="mt-1.5 max-h-60 overflow-y-auto overscroll-contain rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-elevated"
             onMouseDown={event => event.preventDefault()}>
             {results.map((option, i) => (
               <li key={option.value} id={`${listId}-${i}`} role="option" aria-selected={i === active}

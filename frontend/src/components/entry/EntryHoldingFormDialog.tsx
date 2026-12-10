@@ -69,9 +69,9 @@ function EntryHoldingFormDialogBase({
       }
     >
       <form id="holding-form" onSubmit={(event) => { event.preventDefault(); if (!submitting) onSubmit(); }}>
-      <fieldset disabled={submitting} className="grid min-w-0 gap-3 sm:grid-cols-2">
+      <fieldset disabled={submitting} className="grid min-w-0 gap-x-4 gap-y-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label htmlFor="holding-owner" className="mb-1 block text-sm text-muted-foreground">{formCopy.selectMember}</label>
+          <label htmlFor="holding-owner" className="mb-1 block text-sm font-medium text-foreground">{formCopy.selectMember}</label>
           <Select
             id="holding-owner"
             value={form.memberId}
@@ -85,7 +85,7 @@ function EntryHoldingFormDialogBase({
           />
         </div>
         <div className="sm:col-span-2">
-          <label htmlFor="holding-name" className="mb-1 block text-sm text-muted-foreground">{formCopy.itemName}</label>
+          <label htmlFor="holding-name" className="mb-1 block text-sm font-medium text-foreground">{formCopy.itemName}</label>
           <Input
             id="holding-name"
             required
@@ -97,7 +97,7 @@ function EntryHoldingFormDialogBase({
         </div>
         <div ref={categoryFieldRef} className="sm:col-span-2">
           <div className="mb-1 flex items-center gap-1.5">
-            <label htmlFor="holding-category" className="block text-sm text-muted-foreground">{formCopy.category}</label>
+            <label htmlFor="holding-category" className="block text-sm font-medium text-foreground">{formCopy.category}</label>
             <Tooltip
               content={entryCopy.categoryHelp}
               label={entryCopy.categoryHelpLabel}
@@ -129,7 +129,7 @@ function EntryHoldingFormDialogBase({
           />
         </div>
         <div>
-          <label htmlFor="holding-currency" className="mb-1 block text-sm text-muted-foreground">{formCopy.currency}</label>
+          <label htmlFor="holding-currency" className="mb-1 block text-sm font-medium text-foreground">{formCopy.currency}</label>
           <SearchableSelect
             id="holding-currency"
             value={form.currency}
@@ -143,7 +143,7 @@ function EntryHoldingFormDialogBase({
         </div>
         <div>
           <div className="mb-1 flex items-center gap-1.5">
-            <label htmlFor="holding-amount" className="block text-sm text-muted-foreground">{formCopy.amount}</label>
+            <label htmlFor="holding-amount" className="block text-sm font-medium text-foreground">{formCopy.amount}</label>
             <Tooltip
               content={entryCopy.amountHelp}
               label={entryCopy.amountHelpLabel}
@@ -169,7 +169,7 @@ function EntryHoldingFormDialogBase({
         {isAsset ? (
           <div className="sm:col-span-2">
             <div className="mb-1 flex items-center gap-1.5">
-              <label htmlFor="holding-ratio" className="block text-sm text-muted-foreground">
+              <label htmlFor="holding-ratio" className="block text-sm font-medium text-foreground">
                 {formCopy.allocation}
               </label>
               <Tooltip

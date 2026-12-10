@@ -1,11 +1,13 @@
 import { entryCopy } from '../../content/entryCopy';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Pencil, Sparkles, Trash2, UserRound } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pencil, Sparkles, Trash2 } from 'lucide-react';
 
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { cn } from '../../lib/cn';
+import { memberColor } from '../../lib/memberColors';
+import { FormattedAmount } from '../ui/FormattedAmount';
 import type { Holding } from '../../types';
 import { formatCurrency } from '../../utils/format';
 import {
@@ -212,7 +214,7 @@ function GroupBlockBase({
       <TableRow
         id={`entry-group-${summary.memberId}`}
         className={cn(
-          'border-y bg-muted/30 hover:bg-muted/40',
+          'border-y bg-surface-subtle hover:bg-surface-strong/60',
           focused && 'bg-primary/5 ring-1 ring-inset ring-primary/30'
         )}
       >
@@ -228,7 +230,9 @@ function GroupBlockBase({
               >
                 <ChevronIcon className="h-4 w-4" />
               </Button>
-              <UserRound className="h-4 w-4 text-muted-foreground" />
+              <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-lg', memberColor(summary.memberId).tint)} aria-hidden="true">
+                <span className={cn('h-2.5 w-2.5 rounded-full', memberColor(summary.memberId).dot)} />
+              </span>
               <span className="text-sm font-semibold">{summary.memberName}</span>
               <span className="text-xs text-muted-foreground">
                 {rows.length}{entryCopy.assetGroupCount}{summary.assetCount}
@@ -345,7 +349,7 @@ function EntryHoldingRowBase({
   }, [row.id, onDeleteHolding]);
 
   return (
-    <TableRow className={cn(focused && 'bg-primary/5/40')}>
+    <TableRow className={cn('group', focused && 'bg-accent/45')}>
       <TableCell className="w-12 px-3">
         <input
           type="checkbox"
@@ -357,21 +361,23 @@ function EntryHoldingRowBase({
       </TableCell>
       <TableCell className="max-w-64 break-words font-medium">{row.name}</TableCell>
       <TableCell>
-        <Badge variant={isAsset ? 'default' : 'secondary'}>{isAsset ? entryCopy.asset : entryCopy.liability}</Badge>
+        <Badge dot variant={isAsset ? 'default' : 'danger'}>{isAsset ? entryCopy.asset : entryCopy.liability}</Badge>
       </TableCell>
-      <TableCell className="max-w-40 break-words">{memberName}</TableCell>
-      <TableCell>{row.currency}</TableCell>
+      <TableCell className="max-w-40 break-words"><span className="inline-flex items-center gap-2">
+        <span aria-hidden="true" className={cn('h-2 w-2 shrink-0 rounded-full', memberColor(row.member_id).dot)} />{memberName}
+      </span></TableCell>
+      <TableCell><Badge variant="subtle" className="font-mono">{row.currency}</Badge></TableCell>
       <TableCell className="whitespace-nowrap text-right">
-        {formatCurrency(row.amount_original, row.currency)}
+        <FormattedAmount value={formatCurrency(row.amount_original, row.currency)} />
       </TableCell>
       <TableCell className="whitespace-nowrap text-right">
-        {formatCurrency(row.amount_base, baseCurrency)}
+        <FormattedAmount value={formatCurrency(row.amount_base, baseCurrency)} />
       </TableCell>
       <TableCell className={cn('text-right tabular-nums', ratioCellClass)}>
         {ratioValue == null ? '-' : `${ratioValue}%`}
       </TableCell>
       <TableCell>
-        <div className="flex justify-end gap-2">
+        <div className="ledger-row-actions flex justify-end gap-2">
           <Button variant="ghost" size="icon" onClick={handleEditClick} aria-label={entryCopy.editItem(row.name)}>
             <Pencil className="h-4 w-4" />
           </Button>

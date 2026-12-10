@@ -11,6 +11,7 @@ export const cashflowCopy = {
   grain: "均摊维度",
   monthly: "预计月均",
   weekly: "预计周均",
+  items: "收支项目明细",
   search: "搜索收支项目",
   searchPlaceholder: "搜索项目名称",
   filterDirection: "收支方向筛选",

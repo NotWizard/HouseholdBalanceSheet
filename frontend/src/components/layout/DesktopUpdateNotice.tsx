@@ -8,7 +8,7 @@ import { useUpdateAction } from './useUpdateAction';
 import { InstallUpdateDialog } from './InstallUpdateDialog';
 import { Button } from '../ui/button';
 
-export function DesktopUpdateNotice() {
+export function DesktopUpdateNotice({ compact = false }: { compact?: boolean }) {
   const state = useDesktopUpdateState();
   const [open, setOpen] = useState(false);
   const { pending, error, clearError, run } = useUpdateAction();
@@ -16,9 +16,11 @@ export function DesktopUpdateNotice() {
   const status = state?.status ?? 'idle';
   if (!isDesktopRuntime() || !bridge || !shouldShowDesktopUpdateEntry(status)) return null;
   const busy = pending || isDesktopUpdateBusy(status);
+  const label = getDesktopUpdateButtonLabel(state);
   return <>
     <Button type="button" variant={status === 'error' ? 'outline' : 'secondary'}
-      className="w-full justify-start" disabled={busy} aria-busy={busy}
+      className={compact ? 'mx-auto' : 'w-full justify-start'} size={compact ? 'icon' : 'default'}
+      title={compact ? label : undefined} disabled={busy} aria-busy={busy}
       onClick={() => {
         const action = resolveDesktopUpdateClickAction(state);
         if (action === 'open-install-dialog') { clearError(); setOpen(true); }
@@ -26,7 +28,7 @@ export function DesktopUpdateNotice() {
         if (action === 'download-update') void run(() => bridge.updates.downloadUpdate(), updateCopy.downloadFailed);
       }}>
       {busy ? <RefreshCcw aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" /> : <Download aria-hidden="true" className="h-4 w-4 shrink-0" />}
-      {getDesktopUpdateButtonLabel(state)}
+      <span className={compact ? 'sr-only' : undefined}>{label}</span>
     </Button>
     {!open && error && <p role="alert" className="mt-1 break-words text-sm text-negative">{error}</p>}
     <InstallUpdateDialog open={open} version={state?.latestVersion} pending={pending} error={error}

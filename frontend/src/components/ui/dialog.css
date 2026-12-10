@@ -5,7 +5,7 @@
   padding: 0;
   inline-size: min(42rem, calc(100% - 1rem));
   max-block-size: calc(100dvh - 1rem);
-  border-radius: var(--radius);
+  border-radius: 1rem;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -21,7 +21,8 @@
 }
 
 .ledger-dialog::backdrop {
-  background: rgb(16 24 40 / 40%);
+  background: rgb(4 9 20 / .54);
+  backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
 }

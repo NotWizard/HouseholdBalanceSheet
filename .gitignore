@@ -47,3 +47,11 @@ desktop/.stage/
 .DS_Store
 
 .worktrees/
+
+# Local design and task artifacts
+/.codex-tasks/
+/.impeccable/questions/
+/.impeccable/mocks/
+/.impeccable/reference/
+/.impeccable/review/
+/.impeccable/config.local.json

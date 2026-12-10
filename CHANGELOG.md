@@ -8,6 +8,12 @@
 
 ### Changed
 
+- 「设置 → 连接 Agent」新增三步接入指引和权限边界，支持一键复制 AI 配置指令、Codex / Claude Code 注册命令与按权限提供的提问示例。
+- Add a three-step Agent setup guide and visible permission boundaries, with one-click copying for AI setup instructions, Codex / Claude Code registration commands, and scope-aware starter prompts. Follows Modern Web Guidance 1.0.3 (Copy button, Single-line text overflow).
+- 家底儿七页换用 Optical Prism 浅色与 Precision Vault 深色工作区。新增可记忆的图标侧栏、顶栏主题切换、首页三段资产仪表盘及按需加载的 Three.js 棱镜（支持静态回退），重整图表、导入和设置布局，字体由 Fontsource 自托管。
+- Refresh all seven HomeFolio pages with Optical Prism and Precision Vault themes, a persistent icon rail, a quick theme switch, a three-row overview with a lazy Three.js prism and static fallback, refined charts, and self-hosted type. Uses Fontsource Plus Jakarta Sans and JetBrains Mono (OFL-1.1) and Modern Web Guidance 1.0.3 (CSS Layouts, Motion, Dialog and Dark Mode Toggle).
+- 精简资产总览和分析看板的顶栏，移除两页副标题及总览的主录入按钮，保留主题切换和总览的基准币、汇率源徽标。临时任务和设计产物不再纳入 Git 跟踪。
+- Simplify the Overview and Analytics headers by removing their subtitles and the primary entry button on Overview, while retaining the theme switch and ledger badges. Ignore local task and design artifacts in Git.
 - 官方支持范围限定为 macOS（Apple Silicon）；Windows 安装包不列入交付、验收或发布要求。
 - Limit official platform support to Apple Silicon macOS; Windows packages are outside delivery, acceptance and release scope.
 

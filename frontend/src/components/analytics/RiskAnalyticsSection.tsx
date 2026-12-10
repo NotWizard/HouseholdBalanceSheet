@@ -3,6 +3,8 @@ import { type ReactNode } from 'react';
 import { AlertTriangle, Sparkles } from 'lucide-react';
 
 import { Badge } from '../ui/badge';
+import { FormattedAmount } from '../ui/FormattedAmount';
+import { memberColor } from '../../lib/memberColors';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
@@ -88,9 +90,16 @@ export function RiskAnalyticsSection({
       <Card>
         <CardHeader className="pb-1">
           <CardTitle className="text-sm">{analysisCopy.rebalanceTitle}</CardTitle>
-          {rebalanceData && <CardDescription>{analysisCopy.participating}{formatCurrency(rebalanceData?.participating_amount ?? 0, baseCurrency)}
-            {' · '}{analysisCopy.excluded}{rebalanceData?.excluded_count ?? 0}{analysisCopy.itemUnit}{formatCurrency(rebalanceData?.excluded_amount ?? 0, baseCurrency)}
-          </CardDescription>}
+          {rebalanceData && <div className="grid gap-2 pt-1 sm:grid-cols-2">
+            <div className="ledger-well p-3">
+              <p className="text-xs text-muted-foreground">{analysisCopy.rebalancePool}</p>
+              <FormattedAmount value={formatCurrency(rebalanceData.participating_amount, baseCurrency)} className="mt-1 block text-lg" />
+            </div>
+            <div className="ledger-well p-3">
+              <p className="text-xs text-muted-foreground">{analysisCopy.excluded}{rebalanceData.excluded_count}{analysisCopy.itemUnit}</p>
+              <FormattedAmount value={formatCurrency(rebalanceData.excluded_amount, baseCurrency)} className="mt-1 block text-lg" />
+            </div>
+          </div>}
         </CardHeader>
         <CardContent>
           {rebalanceIsError ? (
@@ -139,18 +148,20 @@ export function RiskAnalyticsSection({
                 {rebalanceData.items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="max-w-64 break-words font-medium">{row.name}</TableCell>
-                    <TableCell>{row.member_name}</TableCell>
+                    <TableCell><span className="inline-flex items-center gap-2">
+                      {row.member_id != null && <span aria-hidden="true" className={`h-2 w-2 rounded-full ${memberColor(row.member_id).dot}`} />}{row.member_name}
+                    </span></TableCell>
                     <TableCell className={row.adjustment_amount >= 0 ? 'text-positive' : 'text-negative'}>
                       {row.adjustment_amount >= 0 ? analysisCopy.buy : analysisCopy.sell}
-                      {formatCurrency(Math.abs(row.adjustment_amount), baseCurrency)}
+                      <FormattedAmount value={formatCurrency(Math.abs(row.adjustment_amount), baseCurrency)} />
                     </TableCell>
-                    <TableCell>{formatCurrency(row.current_amount, baseCurrency)}</TableCell>
-                    <TableCell>{formatCurrency(row.target_amount, baseCurrency)}</TableCell>
+                    <TableCell><FormattedAmount value={formatCurrency(row.current_amount, baseCurrency)} /></TableCell>
+                    <TableCell><FormattedAmount value={formatCurrency(row.target_amount, baseCurrency)} /></TableCell>
                     <TableCell>{formatPercent(row.current_ratio)}</TableCell>
                     <TableCell>{formatPercent(row.target_ratio)}</TableCell>
                     <TableCell>{formatPercent(row.deviation)}</TableCell>
                     <TableCell>
-                      <Badge variant={row.status === '超配' ? 'danger' : 'success'}>{row.status}</Badge>
+                      <Badge dot variant={row.status === '超配' ? 'danger' : 'success'}>{row.status}</Badge>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -165,7 +176,7 @@ export function RiskAnalyticsSection({
 
 function EmptyState({ icon, text }: { icon: ReactNode; text: string }) {
   return (
-    <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+    <div className="rounded-xl border border-dashed bg-surface-subtle p-6 text-center text-sm text-muted-foreground">
       <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-secondary/60">{icon}</div>
       {text}
     </div>

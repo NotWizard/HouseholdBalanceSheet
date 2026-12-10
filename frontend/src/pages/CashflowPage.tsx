@@ -2,9 +2,11 @@ import { cashflowCopy } from '../content/cashflowCopy';
 import { useCallback, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { Plus, UsersRound } from 'lucide-react';
 import { Button, buttonVariants } from '../components/ui/button';
 import { formCopy } from '../content/forms';
-import { Card, CardContent } from '../components/ui/card';
+import { Badge } from '../components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Dialog } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { Select } from '../components/ui/select';
@@ -27,6 +29,7 @@ import {
 } from '../services/cashflows';
 import { formatCurrency } from '../utils/format';
 import { formatError } from '../utils/formatError';
+import { memberColor } from '../lib/memberColors';
 import { queryKeys } from '../services/holdingRelatedQueries';
 
 const blank: CashflowPayload = {
@@ -178,7 +181,7 @@ export function CashflowPage() {
             <Button
               disabled={!members.data?.length || !categories.data?.length}
               onClick={() => open()}
-            >{cashflowCopy.newItem}</Button>
+            ><Plus size={16} aria-hidden="true" />{cashflowCopy.newItem}</Button>
           </>
         }
       />
@@ -206,35 +209,40 @@ export function CashflowPage() {
           </CardContent>
         </Card>
       ) : null}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant={selected === null ? 'default' : 'outline'}
-          onClick={() => {
-            setSelected(null);
-            setPage(0);
-          }}
-        >{cashflowCopy.allMembers}</Button>
-        {members.data?.map((member) => (
+      <div className="ledger-well flex flex-wrap items-center justify-between gap-3 p-2.5">
+        <div className="flex min-w-0 flex-wrap gap-1.5">
           <Button
-            key={member.id}
-            className="h-auto min-h-10 max-w-full whitespace-normal text-left"
-            variant={selectedIds.includes(member.id) ? 'default' : 'outline'}
-            aria-pressed={selectedIds.includes(member.id)}
+            aria-pressed={selected === null}
+            variant="ghost"
+            className="ledger-member-chip rounded-full border border-border/70 bg-card"
             onClick={() => {
-              if (selectedIds.includes(member.id) && selectedIds.length === 1)
-                return;
-              setSelected(
-                selectedIds.includes(member.id)
-                  ? selectedIds.filter((id) => id !== member.id)
-                  : [...selectedIds, member.id],
-              );
+              setSelected(null);
               setPage(0);
             }}
-          >
-            <span className="min-w-0 break-words">{member.name}</span>
-          </Button>
-        ))}
-        <label className="flex items-center gap-2 text-sm">{cashflowCopy.grain}<Select
+          ><UsersRound aria-hidden="true" size={15} />{cashflowCopy.allMembers}</Button>
+          {members.data?.map((member) => (
+            <Button
+              key={member.id}
+              className="ledger-member-chip h-auto min-h-10 max-w-full whitespace-normal text-left rounded-full border border-border/70 bg-card"
+              variant="ghost"
+              aria-pressed={selectedIds.includes(member.id)}
+              onClick={() => {
+                if (selectedIds.includes(member.id) && selectedIds.length === 1)
+                  return;
+                setSelected(
+                  selectedIds.includes(member.id)
+                    ? selectedIds.filter((id) => id !== member.id)
+                    : [...selectedIds, member.id],
+                );
+                setPage(0);
+              }}
+            >
+              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${memberColor(member.id).dot}`} />
+              <span className="min-w-0 break-words">{member.name}</span>
+            </Button>
+          ))}
+        </div>
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">{cashflowCopy.grain}<Select
             aria-label={cashflowCopy.grain}
             value={grain}
             onChange={(event) => setGrain(event.target.value)}
@@ -251,8 +259,9 @@ export function CashflowPage() {
         <p role="status" className="text-sm text-muted-foreground">{formCopy.loadingEstimate}</p>
       ) : null}
       <Card>
-        <CardContent className="space-y-4 p-5">
-          <div className="flex flex-wrap gap-3">
+        <CardHeader className="pb-3"><CardTitle>{cashflowCopy.items}</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="ledger-well flex flex-wrap gap-2.5 p-2.5">
             <Input
               aria-label={cashflowCopy.search}
               className="max-w-xs"
@@ -288,22 +297,24 @@ export function CashflowPage() {
               {items.data.length ? formCopy.noMatchingCashflows : cashflowCopy.empty}
             </p>
           ) : (
-            <div className="space-y-1">
+            <div className="divide-y divide-border/70">
               {visible.map((row) => (
                 <div
                   key={row.id}
-                  className="grid min-w-0 grid-cols-1 gap-3 break-words rounded-lg px-3 py-4 even:bg-surface-subtle sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto] [&>div]:min-w-0"
+                  className="grid min-w-0 grid-cols-1 gap-3 break-words px-3 py-4 hover:bg-surface-subtle sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto] [&>div]:min-w-0"
                 >
                   <div>
-                    <div className="font-medium">{row.name}</div>
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {row.direction === 'income' ? cashflowCopy.income : cashflowCopy.expense} ·{' '}
+                    <div className="font-semibold">{row.name}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <Badge dot variant={row.direction === 'income' ? 'success' : 'danger'} className="px-2 py-0">
+                        {row.direction === 'income' ? cashflowCopy.income : cashflowCopy.expense}
+                      </Badge>
                       {
                         categories.data?.find(
                           (category) => category.id === row.category_id,
                         )?.name
-                      }{' '}
-                      ·{' '}
+                      }
+                      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${memberColor(row.member_id).dot}`} />
                       {
                         members.data?.find(
                           (member) => member.id === row.member_id,
@@ -313,7 +324,7 @@ export function CashflowPage() {
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground">{cashflowCopy.original}</div>
-                    <div className="tabular-nums">
+                    <div className="font-mono text-[13px] tabular-nums">
                       {row.currency}{' '}
                       {Number(row.amount_original).toLocaleString('zh-CN', {
                         maximumFractionDigits: 6,
