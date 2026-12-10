@@ -8,6 +8,9 @@
 
 ### Changed
 
+- 区分 AI 识别服务的空态、新建和编辑。切换预设保留自定义名称，保存后再开放验证操作。表单遵循 Modern Web Guidance 1.0.3（Forms）。
+- Separate empty, create and edit states for AI recognition services. Keep custom names when switching presets and show verification actions only after saving. Follows Modern Web Guidance 1.0.3 (Forms).
+
 - 「设置 → 连接 Agent」新增三步接入指引和权限边界，支持一键复制 AI 配置指令、Codex / Claude Code 注册命令与按权限提供的提问示例。
 - Add a three-step Agent setup guide and visible permission boundaries, with one-click copying for AI setup instructions, Codex / Claude Code registration commands, and scope-aware starter prompts. Follows Modern Web Guidance 1.0.3 (Copy button, Single-line text overflow).
 - 家底儿七页换用 Optical Prism 浅色与 Precision Vault 深色工作区。新增可记忆的图标侧栏、顶栏主题切换、首页三段资产仪表盘及按需加载的 Three.js 棱镜（支持静态回退），重整图表、导入和设置布局，字体由 Fontsource 自托管。

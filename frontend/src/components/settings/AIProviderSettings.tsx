@@ -1,6 +1,8 @@
 import { settingsCopy } from '../../content/settingsCopy';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, ScanText } from 'lucide-react';
+import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
@@ -17,46 +19,34 @@ import {
   type ProviderPayload,
 } from '../../services/ai';
 import { formatError } from '../../utils/formatError';
+import {
+  AI_PROVIDER_PRESETS,
+  DEFAULT_PROVIDER_FORM,
+  applyProviderPreset,
+  canStartCreate,
+  resolveModeAfterDelete,
+  resolveNextPresetProvider,
+} from './aiProviderState';
 
-const presets: Record<
-  AIProvider['provider'],
-  { url: string; protocol: AIProvider['protocol']; name: string; model: string }
-> = {
-  deepseek: {
-    url: 'https://api.deepseek.com',
-    protocol: 'responses',
-    name: 'DeepSeek',
-    model: 'deepseek-flash',
-  },
-  openai: {
-    url: 'https://api.openai.com/v1',
-    protocol: 'responses',
-    name: 'OpenAI',
-    model: '',
-  },
-  gemini: {
-    url: 'https://generativelanguage.googleapis.com/v1beta',
-    protocol: 'gemini',
-    name: 'Google Gemini',
-    model: '',
-  },
-  anthropic: {
-    url: 'https://api.anthropic.com',
-    protocol: 'anthropic',
-    name: 'Anthropic',
-    model: '',
-  },
-  custom: { url: '', protocol: 'responses', name: settingsCopy.customService, model: '' },
+const providerQueryKey = ['ai-providers'] as const;
+const providerOptions = Object.entries(AI_PROVIDER_PRESETS).map(([value, preset]) => ({ value, label: preset.name }));
+const protocolOptions = {
+  gemini: [{ value: 'gemini', label: 'Gemini generateContent' }],
+  anthropic: [{ value: 'anthropic', label: 'Anthropic Messages' }],
+  compatible: [
+    { value: 'responses', label: settingsCopy.responses },
+    { value: 'chat', label: settingsCopy.chat },
+  ],
 };
-const initial: ProviderPayload = {
-  name: 'DeepSeek',
-  provider: 'deepseek',
-  base_url: presets.deepseek.url,
-  protocol: 'responses',
-  model: 'deepseek-flash',
-  allow_local_http: false,
-  is_default: false,
-};
+const unknownKeyInfo = { configured: false, storage: 'none' };
+const unselectedModel = '__select_model__';
+const fieldLabel = 'block text-sm font-medium';
+
+type ProviderView =
+  | { mode: 'empty' }
+  | { mode: 'create'; previousId: string | null }
+  | { mode: 'edit'; selectedId: string };
+
 function toPayload(row: AIProvider): ProviderPayload {
   return {
     name: row.name,
@@ -68,71 +58,76 @@ function toPayload(row: AIProvider): ProviderPayload {
     is_default: row.is_default,
   };
 }
+
 export function AIProviderSettings() {
+  const id = useId();
   const client = useQueryClient();
   const query = useQuery({
-    queryKey: ['ai-providers'],
+    queryKey: providerQueryKey,
     queryFn: fetchAIProviders,
   });
-  const [selected, setSelected] = useState<string | null>(null),
-    [form, setForm] = useState<ProviderPayload>(initial),
-    [key, setKey] = useState('');
+  const [view, setView] = useState<ProviderView>({ mode: 'empty' });
+  const { mode } = view;
+  const selected = view.mode === 'edit' ? view.selectedId : undefined;
+  const saved = query.data?.find((row) => row.id === selected);
+  const [form, setForm] = useState<ProviderPayload>(DEFAULT_PROVIDER_FORM);
+  const [key, setKey] = useState('');
   const [error, setError] = useState(''),
     [message, setMessage] = useState(''),
     [models, setModels] = useState<
       { id: string; name: string; input_modalities: string[] }[]
     >([]);
-  const [keyInfo, setKeyInfo] = useState<{
-    configured: boolean;
-    storage: string;
-  }>({ configured: false, storage: 'none' });
-  const initialized = useRef(false);
+  const [keyInfo, setKeyInfo] = useState(unknownKeyInfo);
   const selectionVersion = useRef(0);
-  const choose = useCallback((row: AIProvider) => {
-    const version = ++selectionVersion.current;
-    setSelected(row.id);
-    setForm(toPayload(row));
-    setKey('');
-    setModels([]);
+  const submitting = useRef(false);
+  const nameField = useRef<HTMLInputElement>(null);
+  const addProviderButton = useRef<HTMLButtonElement>(null);
+  const focusAfterTransition = useRef<{ mode: ProviderView['mode']; target: 'name' | 'add' } | null>(null);
+
+  const clearFeedback = useCallback(() => {
     setError('');
     setMessage('');
-    setKeyInfo({ configured: false, storage: 'none' });
+  }, []);
+  const clearEndpointDrafts = useCallback(() => {
+    setKey('');
+    setModels([]);
+    clearFeedback();
+  }, [clearFeedback]);
+  const choose = useCallback((row: AIProvider | null) => {
+    const version = ++selectionVersion.current;
+    setView(row ? { mode: 'edit', selectedId: row.id } : { mode: 'empty' });
+    setForm(row ? toPayload(row) : DEFAULT_PROVIDER_FORM);
+    clearEndpointDrafts();
+    setKeyInfo(unknownKeyInfo);
+    if (!row) return;
     void aiKeyStatus(row)
       .then((info) => { if (version === selectionVersion.current) setKeyInfo(info); })
       .catch((e) => { if (version === selectionVersion.current) setError(formatError(e)); });
-  }, []);
-  useEffect(() => {
-    if (!initialized.current && query.data) {
-      initialized.current = true;
-      const row = query.data.find((row) => row.is_default) ?? query.data[0];
-      if (row) choose(row);
-    }
-  }, [query.data, choose]);
-  const saved = query.data?.find((row) => row.id === selected);
+  }, [clearEndpointDrafts]);
   const sameEndpoint = !!saved && form.provider === saved.provider && form.protocol === saved.protocol && form.base_url === saved.base_url;
-  const clearEndpointDrafts = () => {
-    setKey('');
-    setModels([]);
-    setMessage('');
-    setError('');
+  const updateForm = (patch: Partial<ProviderPayload>) => {
+    setForm((current) => ({ ...current, ...patch }));
+    clearFeedback();
   };
-  const clearFeedback = () => { setError(''); setMessage(''); };
   const updateCache = (row: AIProvider) =>
-    client.setQueryData<AIProvider[]>(['ai-providers'], (old) => [
-      ...(old ?? []).filter((item) => item.id !== row.id),
-      row,
-    ]);
+    client.setQueryData<AIProvider[]>(providerQueryKey, (old = []) =>
+      old.some((item) => item.id === row.id)
+        ? old.map((item) => item.id === row.id ? row : item)
+        : [...old, row],
+    );
   const save = useMutation({
     onMutate: clearFeedback,
     mutationFn: async () => {
       ++selectionVersion.current;
       const row = await saveAIProvider(
-        { ...form, model: form.model.trim() || '__select_model__' },
-        selected ?? undefined,
+        { ...form, model: form.model.trim() || unselectedModel },
+        selected,
       );
       updateCache(row);
-      setSelected(row.id);
+      // The configuration already exists even if storing its key fails.
+      setView({ mode: 'edit', selectedId: row.id });
       setForm(toPayload(row));
+      if (!sameEndpoint) setKeyInfo(unknownKeyInfo);
       if (key.trim()) {
         const result = await saveAIKey(row, key.trim());
         setKeyInfo(result);
@@ -151,13 +146,14 @@ export function AIProviderSettings() {
     onError: (e) => setError(formatError(e)),
     onSuccess: () => {
       setError('');
-      void client.invalidateQueries({ queryKey: ['ai-providers'] });
+      void client.invalidateQueries({ queryKey: providerQueryKey });
     },
+    onSettled: () => { submitting.current = false; },
   });
   const test = useMutation({
     onMutate: clearFeedback,
     mutationFn: (image: boolean) => {
-      if (!saved || saved.model === '__select_model__')
+      if (!saved || saved.model === unselectedModel)
         throw new Error(settingsCopy.chooseModel);
       return testAIProvider(saved, image);
     },
@@ -188,12 +184,13 @@ export function AIProviderSettings() {
   const remove = useMutation({
     onMutate: clearFeedback,
     mutationFn: deleteAIProvider,
-    onSuccess: () => {
-      ++selectionVersion.current;
-      setSelected(null);
-      setForm(initial);
-      setKeyInfo({ configured: false, storage: 'none' });
-      void client.invalidateQueries({ queryKey: ['ai-providers'] });
+    onSuccess: (_, removed) => {
+      const remaining = (client.getQueryData<AIProvider[]>(providerQueryKey) ?? []).filter((row) => row.id !== removed.id);
+      client.setQueryData(providerQueryKey, remaining);
+      const next = resolveModeAfterDelete(remaining);
+      focusAfterTransition.current = { mode: next.mode, target: next.nextSelected ? 'name' : 'add' };
+      choose(next.nextSelected);
+      void client.invalidateQueries({ queryKey: providerQueryKey });
     },
     onError: (e) => setError(formatError(e)),
   });
@@ -202,7 +199,42 @@ export function AIProviderSettings() {
   const dirty =
     key.trim().length > 0 || (saved &&
     JSON.stringify(toPayload(saved)) !==
-      JSON.stringify({ ...form, model: form.model || '__select_model__' }));
+      JSON.stringify({ ...form, model: form.model || unselectedModel }));
+  const savedActionsDisabled = busy || !saved || !!dirty;
+
+  useEffect(() => {
+    if (busy || !query.data || mode === 'create' || saved) return;
+    const { nextSelected } = resolveModeAfterDelete(query.data);
+    if (nextSelected || mode === 'edit') choose(nextSelected);
+  }, [busy, query.data, mode, saved, choose]);
+
+  useEffect(() => {
+    const request = focusAfterTransition.current;
+    if (busy || request?.mode !== mode) return;
+    const target = request.target === 'name' ? nameField.current : addProviderButton.current;
+    if (!target || target.disabled) return;
+    focusAfterTransition.current = null;
+    target.focus();
+  }, [busy, mode, query.data]);
+
+  const startCreate = () => {
+    if (busy || !canStartCreate(mode)) return;
+    ++selectionVersion.current;
+    clearEndpointDrafts();
+    setKeyInfo(unknownKeyInfo);
+    setForm(applyProviderPreset(DEFAULT_PROVIDER_FORM, resolveNextPresetProvider(query.data ?? [])));
+    focusAfterTransition.current = { mode: 'create', target: 'name' };
+    setView({ mode: 'create', previousId: selected ?? null });
+  };
+
+  const cancelCreate = () => {
+    if (busy || view.mode !== 'create') return;
+    const rows = query.data ?? [];
+    const next = rows.find((row) => row.id === view.previousId) ?? resolveModeAfterDelete(rows).nextSelected;
+    focusAfterTransition.current = { mode: next ? 'edit' : 'empty', target: 'add' };
+    choose(next);
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -210,214 +242,220 @@ export function AIProviderSettings() {
         <p className="text-sm text-muted-foreground">{settingsCopy.aiDescription}</p>
       </CardHeader>
       <CardContent>
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)]">
+        {query.isError ? (
+          <p role="alert" className="mb-4 rounded-xl bg-destructive/10 p-3 text-sm text-destructive [overflow-wrap:anywhere]">
+            {formatError(query.error)}
+          </p>
+        ) : null}
+        {mode === 'empty' && query.isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">{settingsCopy.loading}</p>
+        ) : null}
+        {mode === 'empty' && query.data?.length === 0 ? (
+          <div className="ledger-well flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border/70 bg-card text-muted-foreground">
+                <ScanText aria-hidden="true" className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h4 className="text-balance text-sm font-semibold">{settingsCopy.emptyProviderTitle}</h4>
+                <p className="text-sm text-muted-foreground">{settingsCopy.emptyProviderDescription}</p>
+              </div>
+            </div>
+            <Button ref={addProviderButton} type="button" disabled={busy} onClick={startCreate}>
+              <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />{settingsCopy.addProvider}
+            </Button>
+          </div>
+        ) : null}
+        {mode !== 'empty' && <div className="grid gap-5 xl:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
           <div className="ledger-well self-start space-y-2 p-3">
-            {query.data?.map((row) => (
-              <button
-                key={row.id}
-                disabled={busy}
-                aria-pressed={selected === row.id}
-                className={`ledger-control w-full rounded-xl border p-3 text-left ${selected === row.id ? 'border-primary/50 bg-accent' : 'border-border/70 bg-card hover:bg-surface-strong'}`}
-                onClick={() => choose(row)}
-              >
-                <strong className="block text-sm">
-                  {row.name} {row.is_default ? settingsCopy.isDefault : ''}
-                </strong>
-                <span className="mt-1 block text-xs text-muted-foreground break-all">
-                  {row.model === '__select_model__' ? settingsCopy.modelPending : row.model}{' '}
-                  · {row.image_verified ? settingsCopy.imageTested : settingsCopy.noImageTest}
-                </span>
-              </button>
-            ))}
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                initialized.current = true;
-                ++selectionVersion.current;
-                setSelected(null);
-                setForm(initial);
-                setKey('');
-                setModels([]);
-                setKeyInfo({ configured: false, storage: 'none' });
-                setMessage('');
-                setError('');
-              }}
-            >{settingsCopy.addProvider}</Button>
-            {query.isError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {formatError(query.error)}
-              </p>
-            ) : null}
+            <h4 className="text-xs font-semibold text-muted-foreground">{settingsCopy.savedProviders}</h4>
+            {query.data?.length ? query.data.map((row) => {
+              const active = mode === 'edit' && selected === row.id;
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={active}
+                  className={`ledger-control w-full rounded-xl border p-3 text-left disabled:opacity-60 ${active ? 'border-primary/50 bg-accent' : 'border-border/70 bg-card hover:bg-surface-strong'}`}
+                  onClick={() => { if (!active) choose(row); }}
+                >
+                  <strong className="block text-sm [overflow-wrap:anywhere]">
+                    {row.name} {row.is_default ? settingsCopy.isDefault : ''}
+                  </strong>
+                  <span className="mt-1 block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    {row.model === unselectedModel ? settingsCopy.modelPending : row.model}{' '}
+                    <span className="whitespace-nowrap">· {row.image_verified ? settingsCopy.imageTested : settingsCopy.noImageTest}</span>
+                  </span>
+                </button>
+              );
+            }) : <p className="text-xs text-muted-foreground">{settingsCopy.noSavedProviders}</p>}
+            {mode === 'create' ? (
+              <div className="space-y-1.5 rounded-xl border border-primary/50 bg-accent p-3 text-accent-foreground">
+                <p className="text-sm font-semibold [overflow-wrap:anywhere]">{form.name.trim() || AI_PROVIDER_PRESETS[form.provider].name}</p>
+                <Badge variant="outline">{settingsCopy.newProviderDraft}</Badge>
+              </div>
+            ) : (
+              <Button ref={addProviderButton} type="button" variant="outline" className="w-full" disabled={busy} onClick={startCreate}>
+                <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />{settingsCopy.addProvider}
+              </Button>
+            )}
           </div>
           <form
+            aria-labelledby={`${id}-mode`}
             className="min-w-0 space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!busy) save.mutate();
+              if (busy || submitting.current) return;
+              submitting.current = true;
+              save.mutate();
             }}
           >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Badge id={`${id}-mode`} variant={mode === 'create' ? 'default' : 'outline'} className="whitespace-normal [overflow-wrap:anywhere]">
+                  {mode === 'create' ? settingsCopy.createProvider : saved ? settingsCopy.editingProvider(saved.name) : settingsCopy.editProvider}
+                </Badge>
+                {mode === 'create' || dirty ? (
+                  <Badge variant="subtle">{mode === 'create' ? settingsCopy.unsavedProviderDraft : settingsCopy.unsavedProviderChanges}</Badge>
+                ) : null}
+              </div>
+              {mode === 'create' ? (
+                <Button type="button" variant="ghost" size="sm" className="ml-auto" disabled={busy} onClick={cancelCreate}>
+                  {settingsCopy.cancelCreate}
+                </Button>
+              ) : null}
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label>{settingsCopy.configName}<Input
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor={`${id}-name`} className={fieldLabel}>{settingsCopy.configName}</label>
+                <Input
+                  ref={nameField}
+                  id={`${id}-name`}
                   required
                   disabled={busy}
                   value={form.name}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      name: event.target.value,
-                    }))
-                  }
+                  onChange={(event) => updateForm({ name: event.target.value })}
                 />
-              </label>
-              <label>
-                Provider
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor={`${id}-provider`} className={fieldLabel}>{settingsCopy.provider}</label>
                 <Select
+                  id={`${id}-provider`}
                   disabled={busy}
                   value={form.provider}
                   onChange={(event) => {
-                    const provider = event.target
-                      .value as AIProvider['provider'];
-                    const preset = presets[provider];
-                    setForm((current) => ({
-                      ...current,
-                      provider,
-                      protocol: preset.protocol,
-                      base_url: preset.url,
-                      model: preset.model,
-                      name: preset.name,
-                    }));
+                    const provider = event.target.value as AIProvider['provider'];
+                    setForm((current) => applyProviderPreset(current, provider));
                     clearEndpointDrafts();
                   }}
-                  options={Object.entries(presets).map(([value, item]) => ({
-                    value,
-                    label: item.name,
-                  }))}
+                  options={providerOptions}
                 />
-              </label>
+              </div>
             </div>
-            <label className="block">
-              API Base URL
+            <div className="space-y-1.5">
+              <label htmlFor={`${id}-url`} className={fieldLabel}>{settingsCopy.apiBaseUrl}</label>
               <Input
+                id={`${id}-url`}
+                aria-describedby={`${id}-url-help`}
                 required
                 disabled={busy}
                 value={form.base_url}
                 placeholder="https://your-provider.example/v1"
                 onChange={(event) => {
+                  const base_url = event.target.value;
                   clearEndpointDrafts();
-                  setForm((current) => ({
-                    ...current,
-                    base_url: event.target.value,
-                  }));
+                  setForm((current) => ({ ...current, base_url }));
                 }}
               />
-              <span className="mt-1 block text-xs text-muted-foreground">{settingsCopy.urlHelp}</span>
-            </label>
-            <label className="block">
-              API Key
+              <p id={`${id}-url-help`} className="text-xs text-muted-foreground">{settingsCopy.urlHelp}</p>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={`${id}-key`} className={fieldLabel}>{settingsCopy.apiKey}</label>
               <Input
+                id={`${id}-key`}
+                aria-describedby={`${id}-key-help`}
                 disabled={busy}
                 type="password"
                 autoComplete="new-password"
                 value={key}
-                onChange={(event) => setKey(event.target.value)}
+                onChange={(event) => {
+                  setKey(event.target.value);
+                  clearFeedback();
+                }}
                 placeholder={
                   sameEndpoint && keyInfo.configured
                     ? settingsCopy.keyConfigured
                     : settingsCopy.keyPlaceholder
                 }
               />
-              <span className="mt-1 block text-xs text-muted-foreground">
+              <p id={`${id}-key-help`} className="text-xs text-muted-foreground">
                 {sameEndpoint && keyInfo.configured
                   ? settingsCopy.keyStatus(keyInfo.storage === 'encrypted' ? '本机加密保存' : '仅当前会话')
-                  : settingsCopy.notConfigured}{' '}{settingsCopy.hiddenKey}</span>
-            </label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label>{settingsCopy.protocol}<Select
+                  : settingsCopy.notConfigured}{' '}{settingsCopy.hiddenKey}</p>
+            </div>
+            <div className="grid gap-4 xl:grid-cols-2">
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor={`${id}-protocol`} className={fieldLabel}>{settingsCopy.protocol}</label>
+                <Select
+                  id={`${id}-protocol`}
                   disabled={busy}
                   value={form.protocol}
                   onChange={(event) => {
+                    const protocol = event.target.value as AIProvider['protocol'];
                     clearEndpointDrafts();
-                    setForm((current) => ({
-                      ...current,
-                      protocol: event.target.value as AIProvider['protocol'],
-                    }));
+                    setForm((current) => ({ ...current, protocol }));
                   }}
-                  options={
-                    form.provider === 'gemini'
-                      ? [{ value: 'gemini', label: 'Gemini generateContent' }]
-                      : form.provider === 'anthropic'
-                        ? [{ value: 'anthropic', label: 'Anthropic Messages' }]
-                        : [
-                            {
-                              value: 'responses',
-                              label: settingsCopy.responses,
-                            },
-                            {
-                              value: 'chat',
-                              label: settingsCopy.chat,
-                            },
-                          ]
-                  }
+                  options={form.provider === 'gemini' || form.provider === 'anthropic'
+                    ? protocolOptions[form.provider]
+                    : protocolOptions.compatible}
                 />
-              </label>
-              <label>{settingsCopy.modelId}<Input
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor={`${id}-model`} className={fieldLabel}>{settingsCopy.modelId}</label>
+                <Input
+                  id={`${id}-model`}
                   disabled={busy}
-                  value={form.model === '__select_model__' ? '' : form.model}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      model: event.target.value,
-                    }))
-                  }
+                  value={form.model === unselectedModel ? '' : form.model}
+                  onChange={(event) => updateForm({ model: event.target.value })}
                   placeholder={settingsCopy.modelPlaceholder}
                 />
-              </label>
+              </div>
             </div>
             {sameEndpoint && models.length ? (
-              <label className="block">{settingsCopy.modelOptions}<Select
+              <div className="space-y-1.5">
+                <label htmlFor={`${id}-models`} className={fieldLabel}>{settingsCopy.modelOptions}</label>
+                <Select
+                  id={`${id}-models`}
                   disabled={busy}
                   value={form.model}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      model: event.target.value,
-                    }))
-                  }
+                  onChange={(event) => updateForm({ model: event.target.value })}
                   options={[
-                    { value: '__select_model__', label: settingsCopy.modelPrompt },
+                    { value: unselectedModel, label: settingsCopy.modelPrompt },
                     ...models.map((model) => ({
                       value: model.id,
                       label: `${model.id}${model.input_modalities.includes('image') ? settingsCopy.imageInput : ''}`,
                     })),
                   ]}
                 />
-              </label>
+              </div>
             ) : null}
             <div className="flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-2">
+              <label htmlFor={`${id}-loopback`} className="flex items-center gap-2">
                 <input
+                  id={`${id}-loopback`}
                   disabled={busy}
                   type="checkbox"
                   checked={form.allow_local_http}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      allow_local_http: event.target.checked,
-                    }))
-                  }
+                  onChange={(event) => updateForm({ allow_local_http: event.target.checked })}
                 />{settingsCopy.loopback}</label>
-              <label className="flex items-center gap-2">
+              <label htmlFor={`${id}-default`} className="flex items-center gap-2">
                 <input
+                  id={`${id}-default`}
                   disabled={busy}
                   type="checkbox"
                   checked={form.is_default}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      is_default: event.target.checked,
-                    }))
-                  }
+                  onChange={(event) => updateForm({ is_default: event.target.checked })}
                 />{settingsCopy.defaultProvider}</label>
             </div>
             {saved ? (
@@ -426,7 +464,7 @@ export function AIProviderSettings() {
             {error ? (
               <p
                 role="alert"
-                className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+                className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive [overflow-wrap:anywhere]"
               >
                 {error}
               </p>
@@ -434,50 +472,49 @@ export function AIProviderSettings() {
             {message ? (
               <p
                 role="status"
-                className="rounded-xl bg-secondary p-3 text-sm break-words"
+                className="rounded-xl bg-secondary p-3 text-sm [overflow-wrap:anywhere]"
               >
                 {message}
               </p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" className="min-w-24" disabled={busy}>
                 {save.isPending ? settingsCopy.saving : settingsCopy.saveConfig}
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !saved || !!dirty}
-                onClick={() => discover.mutate()}
-              >{settingsCopy.loadModels}</Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !saved || !!dirty}
-                onClick={() => test.mutate(false)}
-              >{settingsCopy.testConnection}</Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !saved || !!dirty}
-                onClick={() => test.mutate(true)}
-              >{settingsCopy.verifyImage}</Button>
-              {saved ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm(settingsCopy.confirmDelete))
-                      remove.mutate(saved);
-                  }}
-                >{settingsCopy.deleteConfig}</Button>
+              {mode === 'create' ? (
+                <Button type="button" variant="outline" disabled={busy} onClick={cancelCreate}>
+                  {settingsCopy.cancelCreate}
+                </Button>
+              ) : saved ? (
+                <>
+                  <Button type="button" variant="outline" disabled={savedActionsDisabled} onClick={() => discover.mutate()}>
+                    {settingsCopy.loadModels}
+                  </Button>
+                  <Button type="button" variant="outline" disabled={savedActionsDisabled} onClick={() => test.mutate(false)}>
+                    {settingsCopy.testConnection}
+                  </Button>
+                  <Button type="button" variant="outline" disabled={savedActionsDisabled} onClick={() => test.mutate(true)}>
+                    {settingsCopy.verifyImage}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={savedActionsDisabled}
+                    onClick={() => {
+                      if (window.confirm(settingsCopy.confirmDelete)) remove.mutate(saved);
+                    }}
+                  >{settingsCopy.deleteConfig}</Button>
+                </>
               ) : null}
             </div>
+            {mode === 'create' ? (
+              <p className="text-xs text-muted-foreground">{settingsCopy.saveBeforeVerify}</p>
+            ) : null}
             {busy ? (
               <p className="text-xs text-muted-foreground">{settingsCopy.pending}</p>
             ) : null}
           </form>
-        </div>
+        </div>}
       </CardContent>
     </Card>
   );
