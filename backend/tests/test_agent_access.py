@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from zipfile import ZipFile
 
@@ -98,6 +99,167 @@ def test_pair_revoke_and_identity_separate_from_app_token(local, monkeypatch):
     monkeypatch.setattr(get_settings(),"require_auth",False)
     assert local.get("/api/v1/agent/info").json()["data"]["available"] is False
     assert local.post(MANAGE,json={"name":"bad","scope":"draft"}).status_code==403
+
+
+def test_info_discovers_official_skills_in_dev_and_frozen(local, monkeypatch, tmp_path):
+    def info():
+        response = local.get("/api/v1/agent/info", headers=UI)
+        assert response.is_success
+        return response.json()["data"]
+
+    dev = info()
+    official = Path(dev["skill_path"])
+    assert Path(dev["skills_root"]) == official.parent
+    assert any(skill["name"] == "homefolio" and skill["path"] == str(official)
+               and "现金流" in skill["description"] for skill in dev["skills"])
+    assert Path(dev["guide_path"]).is_file()
+
+    packaged = tmp_path / "packaged"
+    root = packaged / "skills"
+    for name, text in (
+        ("future", '---\nname: "another-skill"\ndescription: >-\n  第一行\n  第二行\n---\n'),
+        ("homefolio", (official / "SKILL.md").read_text(encoding="utf-8")),
+        ("no-frontmatter", "# 回退标题\n\n正文"),
+    ):
+        folder = root / name
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text(text, encoding="utf-8")
+    (root / "not-a-skill").mkdir()
+    (root / "future" / "nested").mkdir()
+    (root / "future" / "nested" / "SKILL.md").write_text("# 不应递归", encoding="utf-8")
+    if os.name != "nt":
+        (root / "linked").symlink_to(official, target_is_directory=True)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(packaged / "hbs-backend"))
+    frozen = info()
+    assert Path(frozen["skill_path"]) == root / "homefolio"
+    assert Path(frozen["guide_path"]) == packaged / "Agent-Quickstart.md"
+    assert Path(frozen["skills_root"]) == root
+    assert frozen["connector_args_prefix"] == []
+    assert [skill["name"] for skill in frozen["skills"]] == ["another-skill", "homefolio", "no-frontmatter"]
+    assert frozen["skills"][0]["description"] == "第一行 第二行"
+    assert frozen["skills"][2]["description"] == "回退标题"
+
+
+def test_default_connection_is_ui_only_and_idempotent(local):
+    route = MANAGE + "/default"
+    assert local.get(MANAGE, headers=UI).json()["data"] == []
+    assert not Path(get_settings().agent_profile_dir).exists()
+    assert local.post(route).status_code == 403
+    assert local.post(route, headers={**UI, "Origin": "https://example.invalid"}).status_code == 403
+    remote = TestClient(app, base_url=str(local.base_url), client=("192.0.2.1", 40404))
+    try:
+        assert remote.post(route, headers=UI).status_code == 403
+    finally:
+        remote.close()
+    assert local.get(MANAGE, headers=UI).json()["data"] == []
+    first = local.post(route, headers=UI)
+    assert first.is_success
+    row = first.json()["data"]
+    assert (row["name"], row["scope"], row["last_used_at"]) == ("默认本机接入", "draft", None)
+    path = Path(row["profile_path"])
+    token = json.loads(path.read_text())["token"]
+    assert token not in first.text and "sqlite" not in first.text
+    authority, _ = grants._paths(row["ledger_id"], row["id"])
+    assert grants._read(authority)["is_default"] is True
+    assert local.post(route, headers={"Authorization": "Bearer " + token}).status_code == 401
+    assert local.post(route, headers={**UI, "Authorization": "Bearer " + token}).status_code == 401
+    assert local.post(route, headers=UI).json()["data"] == row
+    assert local.get(MANAGE, headers=UI).json()["data"] == [row]
+    other, _, _ = paired(local, "read")
+    assert local.post(route, headers=UI).json()["data"] == row
+    assert local.get(MANAGE, headers=UI).json()["data"] == [row, other]
+    assert local.delete(MANAGE + "/" + row["id"], headers=UI).is_success
+    assert local.post(route, headers=UI).json()["data"] == other
+
+
+def test_update_scope_preserves_profile_and_immediately_changes_authority(local):
+    record = seed_asset()
+    row, profile, agent = paired(local, "read")
+    route = MANAGE + "/" + row["id"]
+    path = Path(row["profile_path"])
+    request = {"request_id": "scope-switch-test", "domain": "assets", "records": [record]}
+    assert local.patch(route, headers=agent, json={"scope": "draft"}).status_code == 401
+    assert local.patch(route, json={"scope": "draft"}).status_code == 403
+    assert local.patch(route, headers=UI, json={"scope": "write"}).status_code == 422
+    assert invoke(local, agent, "create_draft", request).status_code == 403
+    for method, scope, allowed in (("PATCH", "draft", True), ("PUT", "read", False)):
+        response = local.request(method, route, headers=UI, json={"scope": scope})
+        assert response.is_success
+        updated = response.json()["data"]
+        assert updated["id"] == row["id"] and updated["profile_path"] == str(path) and updated["scope"] == scope
+        assert json.loads(path.read_text()) == {**profile, "scope": scope}
+        assert profile["token"] not in response.text
+        assert invoke(local, agent, "create_draft", request).status_code == (200 if allowed else 403)
+    path.write_text(json.dumps({**profile, "scope": "draft"}))
+    assert invoke(local, agent, "create_draft", request).status_code == 403
+    path.write_text(json.dumps({**profile, "ledger_id": "wrong-ledger"}))
+    assert local.patch(route, headers=UI, json={"scope": "draft"}).status_code == 404
+    path.unlink()
+    assert local.patch(route, headers=UI, json={"scope": "draft"}).status_code == 404
+    assert local.patch(MANAGE + "/bad-id", headers=UI, json={"scope": "draft"}).status_code == 404
+
+
+def test_scope_write_failure_leaves_old_authority_and_profile(local, monkeypatch):
+    row, profile, agent = paired(local, "read")
+    authority, path = grants._paths(row["ledger_id"], row["id"])
+    write = grants._write
+
+    def fail_authority(file, data):
+        if file == authority:
+            raise OSError(profile["token"])
+        write(file, data)
+
+    monkeypatch.setattr(grants, "_write", fail_authority)
+    response = local.patch(MANAGE + "/" + row["id"], headers=UI, json={"scope": "draft"})
+    assert response.status_code == 500 and profile["token"] not in response.text
+    assert json.loads(path.read_text()) == profile
+    assert invoke(local, agent, "create_draft").status_code == 403
+
+
+def test_verify_real_mcp_without_marking_usage(local):
+    row, profile, agent = paired(local, "draft")
+    route = MANAGE + "/" + row["id"]
+    assert local.post(route + "/verify", headers=agent).status_code == 401
+    assert local.post(route + "/verify").status_code == 403
+
+    def verify(scope, draft_count, last_used_at):
+        response = local.post(route + "/verify", headers=UI)
+        assert response.is_success
+        assert profile["token"] not in response.text and row["profile_path"] not in response.text
+        assert response.json()["data"] == {
+            "ok": True, "server_name": "homefolio", "tool_count": 6 + draft_count,
+            "read_count": 6, "draft_count": draft_count, "scope": scope, "ledger_name": row["ledger_name"],
+            "last_used_at": last_used_at, "detail": None,
+        }
+        assert local.get(MANAGE, headers=UI).json()["data"][0]["last_used_at"] == last_used_at
+
+    verify("draft", 1, None)
+    assert invoke(local, agent, "status").is_success
+    last_used_at = local.get(MANAGE, headers=UI).json()["data"][0]["last_used_at"]
+    assert last_used_at
+    assert local.patch(route, headers=UI, json={"scope": "read"}).is_success
+    verify("read", 0, last_used_at)
+    assert local.delete(route, headers=UI).is_success
+    assert local.post(route + "/verify", headers=UI).status_code == 404
+
+
+def test_verify_failure_does_not_echo_subprocess_output(local, monkeypatch):
+    row, profile, _ = paired(local, "read")
+
+    def timeout(_command, **kwargs):
+        assert kwargs["timeout"] == 5
+        assert [json.loads(line)["method"] for line in kwargs["input"].splitlines()] == ["initialize", "tools/list"]
+        raise subprocess.TimeoutExpired("homefolio", 5, output=profile["token"], stderr=row["profile_path"])
+
+    monkeypatch.setattr(grants.subprocess, "run", timeout)
+    response = local.post(MANAGE + "/" + row["id"] + "/verify", headers=UI)
+    assert response.is_success
+    result = response.json()["data"]
+    assert result["ok"] is False and result["detail"] == "本机 MCP 检测超时，请稍后重试。"
+    assert result["tool_count"] == result["draft_count"] == result["read_count"] == 0
+    assert result["last_used_at"] is None
+    assert profile["token"] not in response.text and row["profile_path"] not in response.text
 
 
 def seed_asset():

@@ -5,6 +5,7 @@ from uuid import UUID, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.routing import APIRoute
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,7 +20,10 @@ from app.models.ai_import import ImportBatch
 from app.models.category import Category
 from app.models.fx_rate_daily import FxRateDaily
 from app.models.member import Member
-from app.schemas.agent import CashflowQuery, CreateConnection, DraftInput, DraftLookup, Empty, HoldingsQuery, MemberQuery
+from app.schemas.agent import (
+    CashflowQuery, CreateConnection, DraftInput, DraftLookup, Empty, HoldingsQuery, MemberQuery,
+    UpdateConnectionScope,
+)
 from app.services import agent_connections as grants
 from app.services.ai_asset_review import prepare_assets, reconciliation_notes
 from app.services.cashflow_service import CashflowService, serialize_item
@@ -30,6 +34,47 @@ from app.services.settings_service import SettingsService
 
 management = APIRouter()
 tools = APIRouter(prefix="/agent/v1")
+
+
+class _LocalConnectionAction(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def route(request: Request):
+            # Do this before the parent UI-auth dependency and input validation.
+            grants.require_local(request)
+            if request.headers.get("authorization", "").partition(" ")[0].lower() == "bearer":
+                raise HTTPException(401, "Agent 凭据不能管理本机连接")
+            try:
+                return await handler(request)
+            except HTTPException as exc:
+                if exc.status_code != 401:
+                    raise
+                raise HTTPException(403, "仅限已鉴权的本机应用连接") from None
+
+        return route
+
+
+connection_actions = APIRouter(prefix="/connections", route_class=_LocalConnectionAction)
+
+
+@connection_actions.post("/default")
+def default_connection(db: Session = Depends(get_db)):
+    return ok(grants.ensure_default(get_default_family(db)))
+
+
+@connection_actions.patch("/{grant_id}")
+@connection_actions.put("/{grant_id}", include_in_schema=False)  # Existing desktop JSON bridge.
+def change_connection_scope(grant_id: str, payload: UpdateConnectionScope, db: Session = Depends(get_db)):
+    return ok(grants.update_scope(get_default_family(db), grant_id, payload.scope))
+
+
+@connection_actions.post("/{grant_id}/verify")
+async def verify_connection(grant_id: str, db: Session = Depends(get_db)):
+    return ok(await run_in_threadpool(grants.verify_mcp_connection, get_default_family(db), grant_id))
+
+
+management.include_router(connection_actions)
 
 
 @management.get("/info")

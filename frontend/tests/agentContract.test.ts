@@ -2,11 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   agentConnection,
+  agentHostSnippet,
   agentInfo,
   agentRegisterCommand,
   agentSetupPrompt,
+  agentSkillsInstallPrompt,
   agentStarterPrompts,
+  agentVerifyResult,
+  agentWorkflowCards,
   connectorConfig,
+  HOMEFOLIO_MCP_TOOLS,
 } from '../src/services/agentContract.ts';
 import { importBatch } from '../src/services/importContract.ts';
 
@@ -112,6 +117,104 @@ test('只有草稿权限会提供带核对、批次号和人工确认的更新�
   assert.match(read[0].prompt, /区分估算口径与实际流水/);
   assert.match(read[1].prompt, /原币.*折算后金额最高的前 5 项/);
   assert.match(draft[2].prompt, /catalog 和 holdings.*不改目标占比.*批次号.*核对并确认入账/);
+});
+
+const skillsRoot = '/Applications/家底儿 App/skills';
+const skills = [
+  { name: 'homefolio', description: '通过 HomeFolio 查账。', path: skillsRoot + '/homefolio' },
+  { name: 'future-skill', description: '', path: skillsRoot + '/extra' },
+];
+
+test('接入信息解析官方 Skills 清单，兼容没有清单的旧版服务', () => {
+  const legacy = { available: true, ledger_name: fixture.ledger_name, ledger_id: fixture.ledger_id };
+  assert.equal(agentInfo(legacy).skills, undefined);
+  assert.equal(agentInfo(legacy).skills_root, undefined);
+  const skillPath = skills[0].path;
+  const guidePath = '/local/docs/agent-quickstart.md';
+  const info = agentInfo({
+    ...legacy, skill_path: skillPath, guide_path: guidePath, skills_root: skillsRoot,
+    skills: [{ ...skills[0], raw: 'not allowed' }, null, { name: '', path: '/fake' }, skills[1]],
+  });
+  assert.deepEqual(info.skills, skills);
+  assert.equal(info.skills_root, skillsRoot);
+  assert.equal(info.skill_path, skillPath);
+  assert.equal(info.guide_path, guidePath);
+  assert.equal(agentInfo({ ...legacy, skills: { name: 'homefolio' }, skills_root: 42 }).skills, undefined);
+});
+
+test('真实 MCP 检测结果仅接受完整、匹配当前权限的计数和可解析的调用时间', () => {
+  const draft = {
+    ok: true, server_name: 'homefolio', tool_count: 7, read_count: 6, draft_count: 1,
+    scope: 'draft', ledger_name: fixture.ledger_name, last_used_at: null, detail: null,
+  };
+  const read = { ...draft, tool_count: 6, draft_count: 0, scope: 'read', last_used_at: '2026-12-10T03:45:02Z' };
+  const failure = { ...read, ok: false, tool_count: 0, read_count: 0, detail: '本机 MCP 检测超时，请稍后重试。' };
+  assert.deepEqual(agentVerifyResult({ ...draft, token: '_DO_NOT_EXPOSE_' }), draft);
+  assert.deepEqual(agentVerifyResult(read), read);
+  assert.deepEqual(agentVerifyResult(failure), failure);
+  for (const invalid of [
+    { server_name: 'other' }, { ok: 'true' }, { tool_count: 4 }, { read_count: 6.5 },
+    { draft_count: -1 }, { last_used_at: 'not-a-time' }, { scope: 'read' }, { detail: 'unexpected' },
+  ]) assert.throws(() => agentVerifyResult({ ...draft, ...invalid }));
+  assert.throws(() => agentVerifyResult({ ...failure, detail: null }));
+});
+
+test('完整接入指令扫描全部官方 Skills，并用 status 回报账本、权限与安装结果', () => {
+  const row = agentConnection({ ...fixture, scope: 'draft', token: 'RAW_GRANT_TOKEN' });
+  const prompt = agentSetupPrompt(row, { skillsRoot, skills, guidePath: '/local/guide.md' });
+  assert.ok(prompt.includes(JSON.stringify(skillsRoot)));
+  assert.match(prompt, /所有 \*\/SKILL\.md/);
+  assert.match(prompt, /homefolio.*future-skill/);
+  assert.match(prompt, /调用 homefolio 的 status 工具.*账本.*访问范围.*汇报已安装的 Skills 名称/);
+  assert.match(prompt, /不要打开或读取连接文件.*不要直接访问 SQLite.*核对并确认/);
+  assert.doesNotMatch(prompt, /RAW_GRANT_TOKEN/);
+  assert.match(agentSetupPrompt(row, { skills }), /官方 HomeFolio Skills 根目录.*\*\/SKILL\.md/);
+});
+
+test('只装 Skills 时扫描整个官方目录，也可从旧版 Skill 路径找到上级目录', () => {
+  for (const prompt of [
+    agentSkillsInstallPrompt({ skillsRoot, skills, guidePath: '/local/guide.md' }),
+    agentSkillsInstallPrompt({ skillPath: skills[0].path }),
+  ]) {
+    assert.ok(prompt.includes(skillsRoot));
+    assert.match(prompt, /\*\/SKILL\.md/);
+    assert.match(prompt, /完整 Skill 文件夹.*列出名称/);
+    assert.match(prompt, /Skills 不包含凭据.*不要打开或读取连接文件和 SQLite/);
+    assert.doesNotMatch(prompt, /command:|--profile/);
+  }
+});
+
+test('宿主配置按实际文件格式输出且只包含路径，Codex 额外提供注册命令', () => {
+  const row = agentConnection(fixture);
+  const codex = agentHostSnippet(row, 'codex');
+  assert.match(codex.fileHint, /config\.toml/);
+  assert.equal(codex.content, connectorConfig(row, 'toml'));
+  assert.equal(codex.cliCommand, agentRegisterCommand(row, 'codex'));
+  const antigravity = agentHostSnippet(row, 'antigravity');
+  assert.match(antigravity.fileHint, /mcp_config\.json/);
+  assert.equal(antigravity.content, connectorConfig(row, 'json'));
+  const claude = agentHostSnippet(row, 'claude');
+  assert.match(claude.fileHint, /\.claude\.json/);
+  assert.deepEqual(JSON.parse(claude.content).mcpServers.homefolio, {
+    ...JSON.parse(antigravity.content).mcpServers.homefolio, type: 'stdio',
+  });
+  const generic = agentHostSnippet(row, 'json');
+  assert.match(generic.fileHint, /\.cursor\/mcp\.json/);
+  assert.equal(generic.content, connectorConfig(row, 'json'));
+  assert.equal(generic.cliCommand, undefined);
+});
+
+test('七项 MCP 能力和四张工作流卡如实区分查询和草稿权限', () => {
+  assert.deepEqual(HOMEFOLIO_MCP_TOOLS.map(({ name }) => name),
+    ['status', 'catalog', 'summary', 'holdings', 'cashflows', 'draft_status', 'create_draft']);
+  assert.deepEqual(HOMEFOLIO_MCP_TOOLS.filter(({ access }) => access === 'draft').map(({ name }) => name), ['create_draft']);
+  const read = agentWorkflowCards('read');
+  const draft = agentWorkflowCards('draft');
+  assert.deepEqual(read.map(({ title }) => title),
+    ['资产与现金流总览', '按币种盘点核心持仓', '截图/文案生成更新草稿', '核对草稿与入账回执']);
+  assert.deepEqual(read.filter(({ needsDraft }) => needsDraft).map(({ id }) => id), ['draft']);
+  assert.equal(draft.some(({ needsDraft }) => needsDraft), false);
+  assert.match(read[3].prompt, /同一 HomeFolio 连接.*draft_status/);
 });
 
 test('预计收支预检只接受有原币、可信期间和完整前后值的影响，不让损坏草稿提交', () => {

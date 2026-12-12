@@ -8,6 +8,9 @@
 
 ### Changed
 
+- 「设置 → 连接 Agent」自动准备本机接入，可一键复制 MCP 与全部官方 Skills 的安装指令、原地切换权限，并分别查看本机检测与外部调用记录。常用提问可直接复制，手动配置和独立授权收在折叠区。交互遵循 Modern Web Guidance 1.0.4（Accordion、Tabs、Copy button、Dialog、Forms）。
+- Prepare local access automatically in Settings → Connect Agent. Copy one prompt for MCP and all official Skills, change scope in place, and see local health separately from external calls. Ready-to-copy prompts stay visible, with manual configuration and separate grants in disclosures. Follows Modern Web Guidance 1.0.4 (Accordion, Tabs, Copy button, Dialog, Forms).
+
 - 区分 AI 识别服务的空态、新建和编辑。切换预设保留自定义名称，保存后再开放验证操作。表单遵循 Modern Web Guidance 1.0.3（Forms）。
 - Separate empty, create and edit states for AI recognition services. Keep custom names when switching presets and show verification actions only after saving. Follows Modern Web Guidance 1.0.3 (Forms).
 

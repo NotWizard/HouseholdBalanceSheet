@@ -18,6 +18,10 @@ class CreateConnection(Empty):
     scope: Literal["read", "draft"]
 
 
+class UpdateConnectionScope(Empty):
+    scope: Literal["read", "draft"]
+
+
 class MemberQuery(Empty):
     member_id: PositiveId | None = None
 

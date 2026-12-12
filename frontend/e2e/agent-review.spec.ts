@@ -82,20 +82,33 @@ test('独立授权：用生成的 CLI 配置提议，在界面核对完整余额
     ).toBe(true);
     await page.setViewportSize({ width: 320, height: 760 });
     await page.goto(origin + '/settings');
-    await page.getByText('接入教程与官方 Skill', { exact: true }).click();
+    const hub = page.locator('#agent-connections');
+    const setup = hub.getByRole('button', { name: '一键复制完整接入指令（MCP + 全部 Skills）' });
+    const manual = hub.getByText('手动配置 MCP 与能力明细', { exact: true });
+    const advanced = hub.getByText('多宿主独立凭证与撤销（高级）', { exact: true });
+    const check = hub.getByRole('button', { name: '检测连接状态' });
+    const access = hub.getByRole('group', { name: '访问范围' });
+    const read = access.getByRole('button', { name: '只读', exact: true });
+    const draft = access.getByRole('button', { name: '读取并提议草稿', exact: true });
+    await expect(setup).toBeVisible();
+    await expect(draft).toHaveAttribute('aria-pressed', 'true');
+    await expect(hub.locator('details[open]')).toHaveCount(0);
+    await expect(hub.getByLabel('连接名称')).not.toBeVisible();
+    await expect(hub.getByRole('region', { name: '完整接入指令' })).not.toBeVisible();
+    await expect(hub.getByRole('button', { name: '复制这句话发给 Agent' })).toHaveCount(4);
+    await manual.press('Enter');
     await expect(page.getByLabel('官方 Skill 目录')).toHaveValue(
-      /skills[\\/]homefolio$/,
+      /skills$/,
     );
     await expect(page.getByLabel('本机教程文件')).toHaveValue(
       /agent-quickstart\.md$/i,
     );
-    await page.getByText('接入教程与官方 Skill', { exact: true }).click();
-    await page.getByLabel('连接名称').fill('演示 Agent');
-    await page.getByLabel('访问范围').selectOption('draft');
-    await page.getByRole('button', { name: '创建连接' }).click();
+    await hub.getByRole('tab', { name: 'Codex CLI' }).press('End');
+    await expect(hub.getByRole('tab', { name: '通用 JSON' })).toHaveAttribute('aria-selected', 'true');
     const config = page.getByRole('textbox', { name: '宿主配置内容' });
     await expect(config).toBeVisible();
-    const { command, args } = JSON.parse(await config.inputValue()).mcpServers
+    const snippet = await config.inputValue();
+    const { command, args } = JSON.parse(snippet).mcpServers
       .homefolio;
     // Only execute this fixture's known connector, never an arbitrary server-provided command.
     expect(args[0]).toBe(resolve('../backend/homefolio.py'));
@@ -106,12 +119,24 @@ test('独立授权：用生成的 CLI 配置提议，在界面核对完整余额
         timeout: 10_000,
         input: input ? JSON.stringify(input) : undefined,
       });
-    await page.getByRole('button', { name: '检查宿主连接' }).click();
-    await expect(page.getByText(/尚未收到成功调用/)).toBeVisible();
+    await read.press('Enter');
+    await expect(read).toHaveAttribute('aria-pressed', 'true');
+    await expect(hub.getByText('需草稿权限', { exact: true })).toBeVisible();
+    await check.press('Enter');
+    await expect(hub.getByText('MCP 服务正常 · 6 个工具可用')).toBeVisible();
+    await expect(config).toHaveValue(snippet);
+    await draft.press('Enter');
+    await expect(draft).toHaveAttribute('aria-pressed', 'true');
+    await expect(config).toHaveValue(snippet);
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320);
+    await manual.press('Enter');
+    await check.press('Enter');
+    await expect(hub.getByText('MCP 服务正常 · 7 个工具可用')).toBeVisible();
+    await expect(page.getByText('尚未收到外部宿主调用')).toBeVisible();
     const status = cli(['status']);
     expect(status.status).toBe(0);
-    await page.getByRole('button', { name: '检查宿主连接' }).click();
-    await expect(page.getByText(/最近一次成功调用/)).toBeVisible();
+    await check.click();
+    await expect(page.getByText(/最近一次外部宿主调用/)).toBeVisible();
     const proposed = cli(['create-draft', '--stdin'], {
       domain: 'assets',
       request_id: randomUUID(),
@@ -252,15 +277,39 @@ test('独立授权：用生成的 CLI 配置提议，在界面核对完整余额
 
     await page.goto(origin + '/settings');
     await page.setViewportSize({ width: 1280, height: 760 });
-    await page.getByRole('button', { name: '接入配置' }).click();
+    await expect(setup).toBeVisible();
     await page
       .locator('#agent-connections')
       .screenshot({ path: test.info().outputPath('agent-settings-1280.png') });
-    await page.getByRole('button', { name: '撤销连接' }).click();
+    await advanced.press('Enter');
+    const revokeTrigger = hub.getByRole('button', { name: '撤销连接' });
+    await revokeTrigger.press('Enter');
     const revoke = page.getByRole('dialog', { name: '撤销此连接？' });
+    await expect(revoke.getByRole('button', { name: '取消' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(revokeTrigger).toBeFocused();
+    await revokeTrigger.click();
     await revoke.getByRole('button', { name: '撤销连接' }).click();
     await expect(page.getByText('连接已撤销。')).toBeVisible();
     expect(cli(['status']).status).not.toBe(0);
+    const resume = hub.getByRole('button', { name: '重新启用本机 Agent 接入' });
+    await expect(resume).toBeVisible();
+    await page.reload();
+    await expect(resume).toBeVisible();
+    await expect(setup).toHaveCount(0);
+    await resume.press('Enter');
+    await expect(setup).toBeVisible();
+    await advanced.press('Enter');
+    await hub.getByLabel('连接名称').fill('演示 Agent');
+    await hub.getByRole('combobox', { name: '访问范围' }).selectOption('read');
+    await hub.getByRole('button', { name: '创建独立连接' }).click();
+    const active = hub.getByRole('region', { name: '已授权连接' });
+    const dedicated = active.getByRole('listitem').filter({ hasText: '演示 Agent' });
+    await expect(dedicated.getByRole('button', { name: '接入配置' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(read).toHaveAttribute('aria-pressed', 'true');
+    await active.getByRole('listitem').filter({ hasText: '默认本机接入' })
+      .getByRole('button', { name: '接入配置' }).click();
+    await expect(draft).toHaveAttribute('aria-pressed', 'true');
   } finally {
     lines.close();
     if (server.exitCode === null) server.kill('SIGTERM');
