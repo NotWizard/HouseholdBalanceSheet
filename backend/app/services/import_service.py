@@ -507,8 +507,9 @@ def _finalize_import_commit(
 
 
 def _record_import_snapshots(session: Session, filename: str) -> None:
-    SnapshotService.create_event_snapshot(session, trigger_type="import", note=filename)
-    SnapshotService.create_daily_snapshot(session)
+    payload = SnapshotService.build_current_payload(session)
+    SnapshotService.create_event_snapshot(session, trigger_type="import", note=filename, prebuilt_payload=payload)
+    SnapshotService.create_daily_snapshot(session, return_row=False, prebuilt_payload=payload)
 
 
 

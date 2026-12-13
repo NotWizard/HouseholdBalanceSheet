@@ -32,7 +32,6 @@ def list_members(db: Session = Depends(get_db)):
 def create_member(payload: MemberCreate, db: Session = Depends(get_db)):
     member = MemberService.create_member(db, payload.name)
     db.commit()
-    db.refresh(member)
     return ok(
         {
             "id": member.id,
@@ -48,7 +47,6 @@ def create_member(payload: MemberCreate, db: Session = Depends(get_db)):
 def update_member(member_id: int, payload: MemberUpdate, db: Session = Depends(get_db)):
     member = MemberService.update_member(db, member_id, payload.name)
     db.commit()
-    db.refresh(member)
     return ok(
         {
             "id": member.id,

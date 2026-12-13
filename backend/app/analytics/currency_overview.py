@@ -106,12 +106,12 @@ def build_currency_overview(holdings: list[dict]) -> dict:
 
 
 def _apply_share(rows: list[dict], total: Decimal) -> None:
-    divisor = total if total > 0 else Decimal("0")
+    divisor = float(total) if total > 0 else 0.0
     for row in rows:
-        if divisor == 0:
+        if divisor == 0.0:
             row["share_pct"] = 0.0
             continue
-        row["share_pct"] = float((Decimal(str(row["amount_original"])) / divisor) * Decimal("100"))
+        row["share_pct"] = (row["amount_original"] / divisor) * 100.0
 
 
 def _build_category_path(item: dict) -> str:

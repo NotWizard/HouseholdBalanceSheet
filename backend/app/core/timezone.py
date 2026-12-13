@@ -21,6 +21,11 @@ def resolve_timezone_name(session: Session | None = None) -> str:
 
     # 缓存 per-session：之前每个 business_now / business_today 调用都查一次
     # SETTINGS 表（resolve_rate / snapshot / list 端点都会用），命中后省 2-4 次小读
+    cached_settings = session.info.get("_family_settings")
+    if isinstance(cached_settings, SettingsModel) and cached_settings in session:
+        timezone_name = cached_settings.timezone
+        return timezone_name.strip() if timezone_name and timezone_name.strip() else configured
+
     cached = session.info.get(_TIMEZONE_NAME_CACHE_KEY)
     if cached is not None:
         return cached

@@ -8,12 +8,18 @@ import time
 from io import BytesIO
 from urllib.parse import urlsplit, quote
 
-import httpx
-from PIL import Image, ImageDraw
-
 from app.core.exceptions import AppError
 from app.core.config import get_settings
 from app.models.ai_import import AIProvider
+
+
+def __getattr__(name: str):
+    if name == "httpx":
+        import httpx as _httpx
+
+        globals()["httpx"] = _httpx
+        return _httpx
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 _session_keys: dict[str, tuple[str, float, str]] = {}
 _PROXY_DNS_RANGE = ipaddress.ip_network("198.18.0.0/15")
@@ -87,6 +93,8 @@ def validate_url(url: str, allow_local_http: bool, *, resolve_dns: bool = False,
 def validate_image(content: bytes) -> tuple[str, bytes]:
     if len(content) > 10 * 1024 * 1024:
         raise AppError(4001, "单图最多10MB")
+    from PIL import Image
+
     try:
         with Image.open(BytesIO(content)) as image:
             if image.format not in ("PNG", "JPEG", "WEBP") or image.width * image.height > 20_000_000:
@@ -100,7 +108,19 @@ def validate_image(content: bytes) -> tuple[str, bytes]:
         raise AppError(4001, "图片无法解码，请重新导出或裁剪") from error
 
 
+def sniff_image_mime(header: bytes) -> str | None:
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if header.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def test_image() -> bytes:
+    from PIL import Image, ImageDraw
+
     image = Image.new("RGB", (360, 100), "white")
     ImageDraw.Draw(image).text((20, 25), "VALUE = 314", fill="black", font_size=34)
     stream = BytesIO()
@@ -148,13 +168,18 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
         content = [{"type": "text", "text": prompt}] + [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}} for mime, data in b64images]
         payload = {"model": provider.model, "max_tokens": 16000, "messages": [{"role": "user", "content": content}],
                    "output_config": {"format": {"type": "json_schema", "schema": schema}}}
+    _httpx = globals().get("httpx")
+    if _httpx is None:
+        import httpx as _httpx
+
+        globals()["httpx"] = _httpx
     deadline = time.monotonic() + timeout_seconds
     for attempt in range(2):
         try:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise AppError(4001, "AI请求超过时限，账本未修改")
-            with httpx.Client(timeout=httpx.Timeout(remaining, connect=min(15, remaining)), follow_redirects=False) as client:
+            with _httpx.Client(timeout=_httpx.Timeout(remaining, connect=min(15, remaining)), follow_redirects=False) as client:
                 with client.stream("POST", url, headers=headers, json=payload) as response:
                     if response.status_code in (429, 502, 503, 504) and attempt == 0:
                         time.sleep(1)
@@ -196,7 +221,7 @@ def call_model(provider: AIProvider, key: str, prompt: str, images: list[tuple[s
             return result, {field: value for field, value in usage.items() if field in token_fields and type(value) is int and value >= 0}
         except AppError:
             raise
-        except httpx.RequestError as error:
+        except _httpx.RequestError as error:
             if attempt == 0:
                 continue
             raise AppError(4001, "AI服务连接超时或网络不可用；账本未修改") from error

@@ -36,9 +36,15 @@ class SnapshotService:
         return _build_snapshot_payload(session, family.id)
 
     @staticmethod
-    def create_event_snapshot(session: Session, trigger_type: str, note: str | None = None) -> SnapshotEvent:
+    def create_event_snapshot(
+        session: Session,
+        trigger_type: str,
+        note: str | None = None,
+        *,
+        prebuilt_payload: dict | None = None,
+    ) -> SnapshotEvent:
         family = get_default_family(session)
-        payload = SnapshotService.build_current_payload(session)
+        payload = dict(prebuilt_payload) if prebuilt_payload is not None else SnapshotService.build_current_payload(session)
         payload["note"] = note
 
         row = SnapshotEvent(
@@ -55,10 +61,13 @@ class SnapshotService:
     def create_daily_snapshot(
         session: Session,
         snapshot_date: date | None = None,
-    ) -> SnapshotDaily:
+        *,
+        return_row: bool = True,
+        prebuilt_payload: dict | None = None,
+    ) -> SnapshotDaily | None:
         family = get_default_family(session)
         snapshot_date = snapshot_date or business_today(session)
-        payload = SnapshotService.build_current_payload(session)
+        payload = prebuilt_payload if prebuilt_payload is not None else SnapshotService.build_current_payload(session)
 
         # INSERT ... ON CONFLICT DO UPDATE 替代 SELECT-then-INSERT：定时任务与用户
         # 写入并发撞同一天时，旧写法唯一键冲突会让用户请求以 500 回滚；upsert 让
@@ -78,6 +87,8 @@ class SnapshotService:
         _upsert_daily_total(session, family.id, snapshot_date, payload.get("totals") or {})
 
         session.flush()
+        if not return_row:
+            return None
         row = session.scalar(
             select(SnapshotDaily).where(
                 and_(
@@ -350,13 +361,14 @@ def _build_snapshot_payload(session: Session, family_id: int) -> dict:
         needed_cids.add(h.category_l1_id)
         needed_cids.add(h.category_l2_id)
         needed_cids.add(h.category_l3_id)
-    category_name_by_id: dict[int, str] = {}
-    if needed_cids:
-        rows = session.scalars(
-            select(Category).where(Category.id.in_(needed_cids))
-        )
-        for row in rows:
-            category_name_by_id[row.id] = row.name
+    cat_cache: dict[int, Category] = session.info.setdefault("_category_by_id", {})
+    missing_cids = [cid for cid in needed_cids if cid not in cat_cache]
+    if missing_cids:
+        for row in session.scalars(select(Category).where(Category.id.in_(missing_cids))):
+            cat_cache[row.id] = row
+    category_name_by_id: dict[int, str] = {
+        cid: cat_cache[cid].name for cid in needed_cids if cid in cat_cache
+    }
 
     def category_name(cid: int) -> str:
         return category_name_by_id.get(cid, "未知")

@@ -162,8 +162,9 @@ def ensure_database_schema() -> None:
 
 def ensure_seed_data(session: Session) -> None:
     from app.services.cashflow_service import CashflowService
-    _ensure_default_family(session)
-    _ensure_default_settings(session)
+    family = _ensure_default_family(session)
+    session.info["default_family"] = family
+    _ensure_default_settings(session, family)
     _ensure_default_categories(session)
     CashflowService.seed_categories(session)
     from app.services.import_batch_service import ImportBatchService
@@ -180,13 +181,13 @@ def _ensure_default_family(session: Session) -> Family:
     return family
 
 
-def _ensure_default_settings(session: Session) -> None:
+def _ensure_default_settings(session: Session, family: Family | None = None) -> None:
     settings = get_settings()
-    family = _ensure_default_family(session)
+    family = family or _ensure_default_family(session)
     exists = session.scalar(
-        select(SettingsModel).where(SettingsModel.family_id == family.id).limit(1)
+        select(SettingsModel.id).where(SettingsModel.family_id == family.id).limit(1)
     )
-    if exists:
+    if exists is not None:
         return
     session.add(
         SettingsModel(
@@ -215,8 +216,8 @@ def _ensure_default_categories(session: Session) -> None:
         _seed_category_tree(session, "liability", LIABILITY_CATEGORY_TREE)
         return
 
-    _ensure_curated_category_tree(session, "asset", ASSET_CATEGORY_TREE)
-    _ensure_curated_category_tree(session, "liability", LIABILITY_CATEGORY_TREE)
+    _ensure_curated_category_tree(session, "asset", ASSET_CATEGORY_TREE, existing)
+    _ensure_curated_category_tree(session, "liability", LIABILITY_CATEGORY_TREE, existing)
 
 
 def _should_replace_legacy_categories(session: Session, categories: list[Category]) -> bool:
@@ -230,12 +231,22 @@ def _should_replace_legacy_categories(session: Session, categories: list[Categor
     return holding_exists is None
 
 
-def _ensure_curated_category_tree(session: Session, category_type: str, tree: list[dict]) -> None:
-    existing_root_names = set(
-        session.scalars(
-            select(Category.name).where(Category.type == category_type, Category.level == 1)
+def _ensure_curated_category_tree(
+    session: Session,
+    category_type: str,
+    tree: list[dict],
+    existing: list[Category] | None = None,
+) -> None:
+    if existing is not None:
+        existing_root_names = {
+            c.name for c in existing if c.type == category_type and c.level == 1
+        }
+    else:
+        existing_root_names = set(
+            session.scalars(
+                select(Category.name).where(Category.type == category_type, Category.level == 1)
+            )
         )
-    )
 
     for root_index, root_node in enumerate(tree, start=1):
         if root_node["name"] in existing_root_names:

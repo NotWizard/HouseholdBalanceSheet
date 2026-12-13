@@ -1,10 +1,10 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from datetime import timedelta
 from decimal import Decimal
-from threading import Thread
+from threading import Lock
 from typing import Any
 
-import httpx
 from sqlalchemy import and_
 from sqlalchemy import desc
 from sqlalchemy import func
@@ -21,6 +21,15 @@ from app.models.fx_rate_daily import FxRateDaily
 from app.core.clock import utc_now_naive
 
 logger = get_logger(__name__)
+
+
+def __getattr__(name: str) -> Any:
+    if name == "httpx":
+        import httpx as _httpx
+
+        globals()["httpx"] = _httpx
+        return _httpx
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class FXService:
@@ -195,25 +204,29 @@ class FXService:
         )
 
 
-# 后台刷新 in-flight 去重表：同一 (date, base) 已有线程在跑就不再起新线程，
-# 避免同一缺失日期被反复查询时并发多个线程同时打外部 provider + 写库。
+# 后台刷新 in-flight 去重表 + 有界线程池：避免切换基准币时 365 天缺失历史汇率
+# 同时起数百个无上限 daemon 线程打爆外部 provider 和 SQLite 写锁。
 _fx_refresh_in_flight: set[tuple[date, str]] = set()
+_fx_refresh_lock = Lock()
+_fx_executor: ThreadPoolExecutor | None = None
+
+
+def _get_fx_executor() -> ThreadPoolExecutor:
+    global _fx_executor
+    if _fx_executor is None:
+        with _fx_refresh_lock:
+            if _fx_executor is None:
+                _fx_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="fx-refresh")
+    return _fx_executor
 
 
 def _trigger_background_refresh(rate_date: date, base_currency: str) -> None:
-    """Fire-and-forget 触发一次 FX refresh，不阻塞调用方。
-
-    用在 resolve_rate_for_pair 命中历史 fallback 但缺当天精确值的场景：
-    立即返回 fallback（is_estimated=True）给用户，同时启动 daemon 线程
-    刷一次最新汇率，下一次同样查询大概率能命中精确值。
-
-    线程内自己创建新 Session，避免跨线程共享 Session（SQLAlchemy 不允许）；
-    任何异常都吞掉（只是后台尽力而为，不能影响主请求），仅记 warning。
-    """
+    """Fire-and-forget 触发一次 FX refresh，不阻塞调用方。"""
     key = (rate_date, base_currency)
-    if key in _fx_refresh_in_flight:
-        return
-    _fx_refresh_in_flight.add(key)
+    with _fx_refresh_lock:
+        if key in _fx_refresh_in_flight:
+            return
+        _fx_refresh_in_flight.add(key)
 
     def _run() -> None:
         try:
@@ -228,9 +241,10 @@ def _trigger_background_refresh(rate_date: date, base_currency: str) -> None:
                 exc,
             )
         finally:
-            _fx_refresh_in_flight.discard(key)
+            with _fx_refresh_lock:
+                _fx_refresh_in_flight.discard(key)
 
-    Thread(target=_run, daemon=True, name=f"fx-refresh-{base_currency}-{rate_date}").start()
+    _get_fx_executor().submit(_run)
 
 
 def _fetch_provider_rates(
@@ -314,23 +328,46 @@ def _upsert_daily_rates(
 # FX provider 网络容错策略
 # - 每次请求最多 5s（连接 + 读各 5s）
 # - 失败时退避重试 2 次（总尝试 3 次），间隔 0.5s → 1.0s
-# - 单 provider 总耗时上限 12s（5+0.5+5+1.0+5≈16.5s 上限，向下夹到 12s 由调用方累计判定）
-_FX_TIMEOUT = httpx.Timeout(connect=5.0, read=5.0, write=5.0, pool=5.0)
 _FX_RETRY_COUNT = 2
 _FX_RETRY_BACKOFF_SECONDS = (0.5, 1.0)
+_fx_http_client: Any = None
+_fx_http_lock = Lock()
+
+
+def _get_httpx():
+    mod = globals().get("httpx")
+    if mod is None:
+        import httpx as mod
+
+        globals()["httpx"] = mod
+    return mod
+
+
+def _get_fx_http_client():
+    global _fx_http_client
+    if _fx_http_client is None:
+        with _fx_http_lock:
+            if _fx_http_client is None:
+                _httpx = _get_httpx()
+                _fx_http_client = _httpx.Client(
+                    timeout=_httpx.Timeout(connect=5.0, read=5.0, write=5.0, pool=5.0)
+                )
+    return _fx_http_client
 
 
 def _fetch_with_retry(url: str, params: dict[str, str]) -> dict[str, Any]:
-    """同步 GET + 指数式短退避重试。失败时抛最后一次异常给调用方累计降级。"""
+    """同步 GET + 指数式短退避重试，复用长连接池避免每次重建 TLS/CA 上下文。"""
     import time
 
+    _httpx = _get_httpx()
+    client = _get_fx_http_client()
     last_exc: Exception | None = None
     for attempt in range(_FX_RETRY_COUNT + 1):
         try:
-            response = httpx.get(url, params=params, timeout=_FX_TIMEOUT)
+            response = client.get(url, params=params)
             response.raise_for_status()
             return response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        except (_httpx.HTTPError, ValueError) as exc:
             last_exc = exc
             if attempt < _FX_RETRY_COUNT:
                 time.sleep(_FX_RETRY_BACKOFF_SECONDS[attempt])

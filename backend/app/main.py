@@ -1,13 +1,29 @@
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
+import orjson
 from fastapi import FastAPI
 from fastapi import HTTPException
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
 from fastapi.exceptions import RequestValidationError
+
+
+def _orjson_default(obj: Any) -> Any:
+    if isinstance(obj, Decimal):
+        return float(obj)
+    raise TypeError(f"Type is not JSON serializable: {type(obj).__name__}")
+
+
+class FastJSONResponse(Response):
+    media_type = "application/json"
+
+    def render(self, content: Any) -> bytes:
+        return orjson.dumps(content, default=_orjson_default, option=orjson.OPT_NON_STR_KEYS)
 
 from app.api.v1 import router as api_router
 from app.api.v1.agent import tools as agent_router
@@ -43,14 +59,14 @@ async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
         run_application_shutdown()
 
 
-app = FastAPI(title="家底儿 · HomeFolio", lifespan=lifespan)
+app = FastAPI(title="家底儿 · HomeFolio", lifespan=lifespan, default_response_class=FastJSONResponse)
 
 
 @app.exception_handler(HTTPException)
 async def http_error(request, exc: HTTPException):
     if request.url.path.startswith(("/agent/v1/", "/api/v1/agent/")):
-        return JSONResponse(status_code=exc.status_code, content=err(exc.status_code, str(exc.detail)),
-                            headers=exc.headers)
+        return FastJSONResponse(status_code=exc.status_code, content=err(exc.status_code, str(exc.detail)),
+                                headers=exc.headers)
     return await http_exception_handler(request, exc)
 
 
@@ -58,7 +74,7 @@ async def http_error(request, exc: HTTPException):
 async def validation_error_handler(request, exc: RequestValidationError):
     # Never echo uploaded financial context, tokens, or API keys in validation responses.
     details = [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]
-    return JSONResponse(status_code=422, content={**err(4001, "字段校验失败，请检查必填项、金额和格式"), "detail": details})
+    return FastJSONResponse(status_code=422, content={**err(4001, "字段校验失败，请检查必填项、金额和格式"), "detail": details})
 
 _cors_origins = settings.cors_origin_list()
 if _cors_origins:
@@ -74,7 +90,7 @@ if _cors_origins:
 
 @app.exception_handler(AppError)
 async def app_error_handler(request, exc: AppError):  # type: ignore[no-untyped-def]
-    return JSONResponse(
+    return FastJSONResponse(
         status_code=_status_code_for_app_error(exc.code),
         content=err(exc.code, exc.message),
     )
@@ -144,4 +160,10 @@ def serve_frontend_root() -> FileResponse:
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def serve_frontend_app(full_path: str) -> FileResponse:
-    return FileResponse(_resolve_frontend_file(full_path))
+    target = _resolve_frontend_file(full_path)
+    headers = (
+        {"Cache-Control": "public, max-age=31536000, immutable"}
+        if full_path.strip("/").startswith("assets/") and target != frontend_index_file
+        else None
+    )
+    return FileResponse(target, headers=headers)

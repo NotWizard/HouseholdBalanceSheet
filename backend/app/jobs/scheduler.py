@@ -1,25 +1,23 @@
-from apscheduler.executors.pool import ThreadPoolExecutor
-from apscheduler.schedulers.background import BackgroundScheduler
-from apscheduler.triggers.cron import CronTrigger
+from typing import Any
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.timezone import get_business_tzinfo
 from app.core.database import SessionLocal
-from app.jobs.fx_jobs import run_daily_fx_job
-from app.jobs.snapshot_jobs import run_daily_snapshot_job
 
 logger = get_logger(__name__)
 
-# 模块 import 时不实例化 BackgroundScheduler，避免 enable_scheduler=False
-# 配置下仍付一次实例化 + worker 线程预创建开销。首次 start_scheduler 调用
-# 时才创建（L4 lazy import 思路落地的一个具体点；配合 M8 的 1-worker 限制）。
-_scheduler: BackgroundScheduler | None = None
+# 模块 import 时不导入 apscheduler 也不实例化 BackgroundScheduler，避免启动阶段
+# 同步加载 apscheduler + tzlocal 并预创建 worker 线程。首次 start_scheduler 调用时才加载。
+_scheduler: Any = None
 
 
-def _get_or_create_scheduler() -> BackgroundScheduler:
+def _get_or_create_scheduler() -> Any:
     global _scheduler
     if _scheduler is None:
+        from apscheduler.executors.pool import ThreadPoolExecutor
+        from apscheduler.schedulers.background import BackgroundScheduler
+
         _scheduler = BackgroundScheduler(executors={"default": ThreadPoolExecutor(1)})
     return _scheduler
 
@@ -34,6 +32,10 @@ def start_scheduler() -> None:
     if not settings.enable_scheduler:
         logger.info("scheduler disabled by config")
         return
+
+    from apscheduler.triggers.cron import CronTrigger
+    from app.jobs.fx_jobs import run_daily_fx_job
+    from app.jobs.snapshot_jobs import run_daily_snapshot_job
 
     scheduler = _get_or_create_scheduler()
     if scheduler.running:

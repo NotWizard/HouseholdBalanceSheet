@@ -35,10 +35,14 @@ class SettingsService:
         """
         app_settings = get_settings()
         family = get_default_family(session)
+        cached = session.info.get("_family_settings")
+        if isinstance(cached, SettingsModel) and cached.family_id == family.id and cached in session:
+            return cached
         existing = session.scalar(
             select(SettingsModel).where(SettingsModel.family_id == family.id).limit(1)
         )
         if existing is not None:
+            session.info["_family_settings"] = existing
             return existing
 
         candidate = SettingsModel(
@@ -51,15 +55,18 @@ class SettingsService:
         try:
             session.add(candidate)
             session.flush()
+            session.info["_family_settings"] = candidate
             return candidate
         except IntegrityError:
             session.rollback()
+            session.info.pop("_family_settings", None)
             # 另一个请求已经创建 → 重新读
             settled = session.scalar(
                 select(SettingsModel).where(SettingsModel.family_id == family.id).limit(1)
             )
             if settled is None:
                 raise
+            session.info["_family_settings"] = settled
             return settled
 
     @staticmethod
@@ -165,12 +172,18 @@ def _record_settings_change_snapshots(
     session: Session,
     next_base_currency: str,
 ) -> None:
+    payload = SnapshotService.build_current_payload(session)
     SnapshotService.create_event_snapshot(
         session,
         trigger_type="settings",
         note=f"base_currency:{next_base_currency}",
+        prebuilt_payload=payload,
     )
-    SnapshotService.create_daily_snapshot(session)
+    SnapshotService.create_daily_snapshot(
+        session,
+        return_row=False,
+        prebuilt_payload=payload,
+    )
 
 
 

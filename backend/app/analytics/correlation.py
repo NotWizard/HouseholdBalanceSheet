@@ -2,48 +2,54 @@ import math
 
 
 def _pearson(x: list[float], y: list[float]) -> float | None:
-    if len(x) != len(y) or len(x) < 2:
-        return None
     n = len(x)
+    if n != len(y) or n < 2:
+        return None
     mean_x = sum(x) / n
     mean_y = sum(y) / n
-    cov = sum((a - mean_x) * (b - mean_y) for a, b in zip(x, y))
-    var_x = sum((a - mean_x) ** 2 for a in x)
-    var_y = sum((b - mean_y) ** 2 for b in y)
-    if var_x <= 0 or var_y <= 0:
+    cx = [a - mean_x for a in x]
+    cy = [b - mean_y for b in y]
+    var_x = math.sumprod(cx, cx)
+    var_y = math.sumprod(cy, cy)
+    if var_x <= 0.0 or var_y <= 0.0:
         return None
-    return cov / math.sqrt(var_x * var_y)
+    return math.sumprod(cx, cy) / math.sqrt(var_x * var_y)
 
 
 def compute_correlation(asset_series: dict[str, list[float | None]]) -> dict:
     assets = sorted(asset_series.keys())
-    # 预计算每个资产的 returns：原 O(N²) 内层每个 (i,j) 都重复跑
-    # `_aligned_pairs + _returns(a) + _returns(b)`，同一个 asset 在 N 行 + N 列
-    # 共被 _returns 算 2N 次；先一次性算出 per-asset returns 再 align，
-    # 把 (N²-N) 次冗余 _returns 调用直接抹掉。
-    # 注意：这里改成「先 returns 后 align」的语义——原算法是「先 align 后 returns」
-    # （drop pair 中任一为 None 的同一天，再在压实的密集序列上算 returns）。
-    # 新算法对每个 asset 各自算 returns（NaN 表示该位置 None 或 prev<=0），再按
-    # 位置 align（双侧都非 NaN 才取）。两者只在「单边 None 之后连续日有数据」
-    # 的稀疏场景产生 Pearson 数值差，且新算法更保守（不会跨数据缺口算返回率），
-    # 与 CLAUDE.md「N/A 保留」约束方向一致。
-    series_list = [asset_series[name] for name in assets]
-    returns_per_asset: list[list[float]] = [_returns_with_nan(s) for s in series_list]
+    k = len(assets)
+    returns_per_asset: list[list[float]] = [_returns_with_nan(asset_series[name]) for name in assets]
 
-    matrix: list[list[float | None]] = []
-    for i in range(len(assets)):
-        row: list[float | None] = []
+    # 对不含 NaN 的完整序列预中心化并预计算 L2 范数，内层退化为一次 C 级 math.sumprod 点积；
+    # 同时利用相关矩阵对称性仅计算上三角 (j > i)，总计算量再减半。
+    centered: list[list[float] | None] = [None] * k
+    norms: list[float] = [0.0] * k
+    for i, ret in enumerate(returns_per_asset):
+        n = len(ret)
+        if n >= 2 and not any(math.isnan(v) for v in ret):
+            mean = sum(ret) / n
+            c = [v - mean for v in ret]
+            var = math.sumprod(c, c)
+            centered[i] = c
+            norms[i] = math.sqrt(var) if var > 0.0 else 0.0
+
+    matrix: list[list[float | None]] = [[None] * k for _ in range(k)]
+    for i in range(k):
+        matrix[i][i] = 1.0
+        ci = centered[i]
+        ni = norms[i]
         ret_i = returns_per_asset[i]
-        for j in range(len(assets)):
-            if i == j:
-                row.append(1.0)
-                continue
-            aligned_a, aligned_b = _align_non_nan(ret_i, returns_per_asset[j])
-            if len(aligned_a) < 2:
-                row.append(None)
-                continue
-            row.append(_pearson(aligned_a, aligned_b))
-        matrix.append(row)
+        for j in range(i + 1, k):
+            cj = centered[j]
+            if ci is not None and cj is not None:
+                nj = norms[j]
+                val = None if (ni <= 0.0 or nj <= 0.0) else math.sumprod(ci, cj) / (ni * nj)
+            else:
+                aligned_a, aligned_b = _align_non_nan(ret_i, returns_per_asset[j])
+                val = _pearson(aligned_a, aligned_b) if len(aligned_a) >= 2 else None
+            matrix[i][j] = val
+            matrix[j][i] = val
 
     return {"assets": assets, "matrix": matrix}
 
@@ -53,26 +59,28 @@ def _returns_with_nan(values: list[float | None]) -> list[float]:
 
     输出长度 = len(values) - 1。位置 i 对应 values[i] / values[i-1] - 1。
     """
+    nan = float("nan")
     result: list[float] = []
     for i in range(1, len(values)):
         prev = values[i - 1]
         curr = values[i]
         if prev is None or curr is None:
-            result.append(float("nan"))
+            result.append(nan)
             continue
         prev_f = float(prev)
-        if prev_f <= 0:
-            result.append(float("nan"))
+        if prev_f <= 0.0:
+            result.append(nan)
             continue
-        result.append((float(curr) / prev_f) - 1)
+        result.append((float(curr) / prev_f) - 1.0)
     return result
 
 
 def _align_non_nan(a: list[float], b: list[float]) -> tuple[list[float], list[float]]:
     aa: list[float] = []
     bb: list[float] = []
+    isnan = math.isnan
     for av, bv in zip(a, b):
-        if math.isnan(av) or math.isnan(bv):
+        if isnan(av) or isnan(bv):
             continue
         aa.append(av)
         bb.append(bv)

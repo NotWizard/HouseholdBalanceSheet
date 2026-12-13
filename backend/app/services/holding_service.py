@@ -64,14 +64,17 @@ class HoldingService:
         if prefetched_fx_rate is not None:
             rate = prefetched_fx_rate
         else:
-            settings = SettingsService.get_settings(session)
-            base_currency = prefetched_base_currency or settings.base_currency
-            rate, _estimated = FXService.resolve_rate(
-                session=session,
-                quote_currency=payload["currency"],
-                base_currency=base_currency,
-                as_of=business_today(session),
-            )
+            base_currency = (prefetched_base_currency or SettingsService.get_settings(session).base_currency).upper()
+            if payload["currency"] == base_currency:
+                rate = Decimal("1")
+            else:
+                rate, _estimated = FXService.resolve_rate_for_pair(
+                    session=session,
+                    quote_currency=payload["currency"],
+                    base_currency=base_currency,
+                    as_of=business_today(session),
+                    allow_refresh=True,
+                )
 
         amount_original = Decimal(str(payload["amount_original"]))
         amount_base = convert_to_base_amount(amount_original, rate)
@@ -117,14 +120,17 @@ class HoldingService:
         if prefetched_fx_rate is not None:
             rate = prefetched_fx_rate
         else:
-            settings = SettingsService.get_settings(session)
-            base_currency = prefetched_base_currency or settings.base_currency
-            rate, _estimated = FXService.resolve_rate(
-                session=session,
-                quote_currency=payload["currency"],
-                base_currency=base_currency,
-                as_of=business_today(session),
-            )
+            base_currency = (prefetched_base_currency or SettingsService.get_settings(session).base_currency).upper()
+            if payload["currency"] == base_currency:
+                rate = Decimal("1")
+            else:
+                rate, _estimated = FXService.resolve_rate_for_pair(
+                    session=session,
+                    quote_currency=payload["currency"],
+                    base_currency=base_currency,
+                    as_of=business_today(session),
+                    allow_refresh=True,
+                )
 
         amount_original = Decimal(str(payload["amount_original"]))
         amount_base = convert_to_base_amount(amount_original, rate)
@@ -287,7 +293,7 @@ def _refresh_snapshots(session: Session, trigger_type: str, note: str | None = N
     且未来恢复 event 写时可零改动。
     """
     _ = trigger_type, note  # 显式标记 unused 防 linter 报警
-    SnapshotService.create_daily_snapshot(session)
+    SnapshotService.create_daily_snapshot(session, return_row=False)
 
 
 

@@ -1,4 +1,5 @@
 """One confirmed records pipeline for CSV and AI. Legacy CSV endpoints remain compatible."""
+from collections import Counter, defaultdict
 import csv
 import hashlib
 import json
@@ -8,7 +9,7 @@ from io import StringIO
 from uuid import uuid4
 
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.orm import Session
 
 from app.core.clock import utc_now_naive
@@ -23,10 +24,10 @@ from app.schemas.holding import HoldingCreate
 from app.services.cashflow_service import ANNUAL_COUNTS, CashflowService, serialize_item
 from app.services.common import get_default_family
 from app.services.fx_service import FXService
-from app.services.holding_service import HoldingService
 from app.services.import_service import ImportApplyResult, _create_import_log, _decode_csv_bytes, _record_import_snapshots
 from app.services.settings_service import SettingsService
 from app.services.ai_asset_review import amount_of, check_selected_totals
+from app.utils.fx import convert_to_base_amount
 
 
 def asset_record(row: HoldingItem) -> dict:
@@ -81,7 +82,30 @@ def _context(session: Session, domain: str):
     return family, members, categories, holdings
 
 
-def _resolve_named_fields(raw: dict, domain: str, members: dict, categories: dict) -> dict:
+def _build_name_lookups(domain: str, members: dict, categories: dict):
+    member_ids_by_name: dict[str, list[int]] = defaultdict(list)
+    for mid, mname in members.items():
+        member_ids_by_name[mname].append(mid)
+    if domain == "assets":
+        cat_lookup: dict[tuple, list[int]] = defaultdict(list)
+        for row in categories.values():
+            cat_lookup[(row.type, row.level, row.parent_id, row.name)].append(row.id)
+    else:
+        cat_lookup = defaultdict(list)
+        for row in categories.values():
+            cat_lookup[(row.direction, row.name)].append(row.id)
+    return member_ids_by_name, cat_lookup
+
+
+def _resolve_named_fields(
+    raw: dict,
+    domain: str,
+    members: dict,
+    categories: dict,
+    *,
+    member_ids_by_name: dict[str, list[int]] | None = None,
+    cat_lookup: dict[tuple, list[int]] | None = None,
+) -> dict:
     data = dict(raw)
     data["name"] = str(data.get("name") or "").strip()
     if not data["name"]:
@@ -89,18 +113,28 @@ def _resolve_named_fields(raw: dict, domain: str, members: dict, categories: dic
     if data.get("currency"):
         data["currency"] = str(data["currency"]).upper()
     if not data.get("member_id") and data.get("member"):
-        matches = [key for key, name in members.items() if name == str(data["member"]).strip()]
+        target_name = str(data["member"]).strip()
+        matches = (
+            member_ids_by_name.get(target_name, [])
+            if member_ids_by_name is not None
+            else [key for key, name in members.items() if name == target_name]
+        )
         if len(matches) != 1:
             raise ValueError("成员名称不存在或不唯一")
         data["member_id"] = matches[0]
     if domain == "assets" and not data.get("category_l3_id"):
         path, parent = [], None
+        ctype = data.get("type")
         for level in (1, 2, 3):
-            matches = [row for row in categories.values() if row.type == data.get("type") and row.level == level
-                       and row.parent_id == parent and row.name == str(data.get(f"category_l{level}") or "").strip()]
-            if len(matches) != 1:
+            cname = str(data.get(f"category_l{level}") or "").strip()
+            if cat_lookup is not None:
+                matched_ids = cat_lookup.get((ctype, level, parent, cname), [])
+            else:
+                matched_ids = [row.id for row in categories.values() if row.type == ctype and row.level == level
+                               and row.parent_id == parent and row.name == cname]
+            if len(matched_ids) != 1:
                 raise ValueError(f"请选择有效的{level}级资产分类")
-            parent = matches[0].id
+            parent = matched_ids[0]
             path.append(parent)
         data.update(dict(zip(["category_l1_id", "category_l2_id", "category_l3_id"], path)))
     elif domain == "assets":
@@ -110,8 +144,12 @@ def _resolve_named_fields(raw: dict, domain: str, members: dict, categories: dic
         middle = categories[leaf.parent_id]
         data.update(category_l1_id=middle.parent_id, category_l2_id=middle.id)
     elif not data.get("category_id"):
-        matches = [row.id for row in categories.values() if row.direction == data.get("direction")
-                   and row.name == str(data.get("category") or "").strip()]
+        cname = str(data.get("category") or "").strip()
+        if cat_lookup is not None:
+            matches = cat_lookup.get((data.get("direction"), cname), [])
+        else:
+            matches = [row.id for row in categories.values() if row.direction == data.get("direction")
+                       and row.name == cname]
         if len(matches) != 1:
             raise ValueError("请选择有效的收支分类")
         data["category_id"] = matches[0]
@@ -121,6 +159,11 @@ def _resolve_named_fields(raw: dict, domain: str, members: dict, categories: dic
 class ImportBatchService:
     @staticmethod
     def recover_interrupted(session: Session) -> None:
+        has_interrupted = session.scalar(
+            select(ImportBatch.id).where(ImportBatch.status.in_(["recognizing", "committing"])).limit(1)
+        )
+        if has_interrupted is None:
+            return
         session.execute(update(ImportBatch).where(ImportBatch.status.in_(["recognizing", "committing"]))
                         .values(status="interrupted", error="程序重启中断任务，请重新上传资料；正式账本未自动更新"))
 
@@ -190,6 +233,11 @@ class ImportBatchService:
             raise AppError(4090, "草稿已过期，请重新创建导入批次")
         family, members, categories, existing = _context(session, row.domain)
         existing_by_id = {item.id: item for item in existing}
+        member_ids_by_name, cat_lookup = _build_name_lookups(row.domain, members, categories)
+        dir_attr = "type" if row.domain == "assets" else "direction"
+        existing_by_name_key: dict[tuple, list] = defaultdict(list)
+        for item in existing:
+            existing_by_name_key[(item.name, item.member_id, getattr(item, dir_attr))].append(item)
         base = SettingsService.get_settings(session).base_currency
         on = business_today(session)
         results, seen, rates = [], {}, {}
@@ -217,16 +265,19 @@ class ImportBatchService:
                             continue
                 if original.get("_error"):
                     raise ValueError(str(original["_error"]))
-                data = _resolve_named_fields(original, row.domain, members, categories)
+                data = _resolve_named_fields(
+                    original, row.domain, members, categories,
+                    member_ids_by_name=member_ids_by_name, cat_lookup=cat_lookup,
+                )
                 for key in ("member_id", "category_id", "category_l3_id", "interval", "existing_id", "holding_id", "item_id"):
                     if data.get(key) not in (None, ""):
                         data[key] = int(data[key])
-                direction = data.get("type" if row.domain == "assets" else "direction")
+                direction = data.get(dir_attr)
                 category_key = "category_l3_id" if row.domain == "assets" else "category_id"
-                same_name = [item for item in existing if item.name == str(data.get("name") or "").strip() and item.member_id == data.get("member_id")
-                             and getattr(item, "type" if row.domain == "assets" else "direction") == direction]
+                same_name = existing_by_name_key.get((str(data.get("name") or "").strip(), data.get("member_id"), direction), [])
+                cur_upper = str(data.get("currency") or "").upper()
                 matches = [item for item in same_name if getattr(item, category_key) == data.get(category_key)
-                           and item.currency == str(data.get("currency") or "").upper()]
+                           and item.currency == cur_upper]
                 target_id = data.get("existing_id") or data.get("holding_id" if row.domain == "assets" else "item_id")
                 confirmed = data.get("match_confirmed") is True or (row.source == "csv" and data.get("ledger_instance_uuid") == family.ledger_instance_uuid)
                 target = existing_by_id.get(target_id) if target_id else None
@@ -368,23 +419,28 @@ class ImportBatchService:
             raise AppError(4090, "请重新预检当前草稿版本")
         if row.created_at < utc_now_naive() - timedelta(days=7):
             raise AppError(4090, "草稿已过期，请重新创建导入批次")
-        if not indexes or len(set(indexes)) != len(indexes):
+        indexes_set = set(indexes)
+        if not indexes or len(indexes_set) != len(indexes):
             raise AppError(4001, "请选择有效行，不可重复选择")
         preview = row.preview
         if row.domain == "assets" and row.source in ("ai","agent") and preview.get("asset_review_version") != 1:
             raise AppError(4090, "请重新预检，确认资产覆盖范围后再提交")
-        selected = [item for item in preview["rows"] if item["index"] in indexes]
+        selected = [item for item in preview["rows"] if item["index"] in indexes_set]
         if len(selected) != len(indexes) or any(item["action"] not in ("insert", "update", "unchanged") for item in selected):
             raise AppError(4001, "所选行仍存在错误/待确认项")
         if row.domain == "assets" and row.source in ("ai","agent"):
             check_selected_totals([row.records[i] for i in indexes])
         else:
+            account_counts = Counter(
+                (row.records[i].get("account_label"), row.records[i].get("observed_at"))
+                for i in indexes
+                if row.records[i].get("account_label")
+            )
             for index in indexes:
                 raw = row.records[index]
-                if raw.get("measurement_kind") == "account_total" and raw.get("account_label") and any(
-                    other != index and row.records[other].get("account_label") == raw["account_label"]
-                    and row.records[other].get("observed_at") == raw.get("observed_at") for other in indexes):
-                    raise AppError(4001, "同账户总览与明细不可同时提交，请选择一种口径")
+                if raw.get("measurement_kind") == "account_total" and raw.get("account_label"):
+                    if account_counts[(raw["account_label"], raw.get("observed_at"))] > 1:
+                        raise AppError(4001, "同账户总览与明细不可同时提交，请选择一种口径")
         # First write acquires SQLite's writer lock before re-reading entity fingerprints.
         claimed = session.execute(update(ImportBatch).where(ImportBatch.id == row.id, ImportBatch.status == "previewed",
                                   ImportBatch.revision == revision).values(status="committing"))
@@ -392,11 +448,18 @@ class ImportBatchService:
             raise AppError(4090, "批次已被其他请求提交，请刷新")
         session.expire_all()
         family, members, categories, existing = _context(session, row.domain)
+        if row.domain == "assets":
+            session.info["_category_by_id"] = dict(categories)
         base = SettingsService.get_settings(session).base_currency
         context = fingerprint({"members": members, "categories": {key: (getattr(value, "direction", getattr(value, "type", "")), value.name, getattr(value, "active", True)) for key, value in categories.items()}, "base": base, "ledger": family.ledger_instance_uuid})
         if context != preview["context"]:
             raise AppError(4090, "成员、分类或基准币已变化，请重新预检")
         existing_by_id = {item.id: item for item in existing}
+        field = "category_l3_id" if row.domain == "assets" else "category_id"
+        existing_insert_keys = {
+            (candidate.name, candidate.member_id, getattr(candidate, field), candidate.currency)
+            for candidate in existing
+        }
         for item in selected:
             target = existing_by_id.get(item.get("entity_id"))
             before = (asset_record(target) if row.domain == "assets" else serialize_item(target)) if target else None
@@ -405,42 +468,82 @@ class ImportBatchService:
             if item.get("rollover") and _has_overlapping_successor(existing, target.id, item["after"]):
                 raise AppError(4090, "预检后出现重叠的未来计划，请重新预检")
             if item["action"] == "insert":
-                field = "category_l3_id" if row.domain == "assets" else "category_id"
                 payload = item["after"]
-                if any(candidate.name == payload["name"] and candidate.member_id == payload["member_id"] and
-                       getattr(candidate, field) == payload[field] and candidate.currency == payload["currency"] for candidate in existing):
+                if (payload["name"], payload["member_id"], payload[field], payload["currency"]) in existing_insert_keys:
                     raise AppError(4090, "预检后已新增同名条目，请重新预检")
         inserted = updated = 0
         rollovers = []
+        pending_asset_changes: list[tuple[dict, HoldingItem]] = []
+        pending_changes: list[dict] = []
         for item in selected:
             if item["action"] == "unchanged":
                 continue
             payload, entity_id = item["after"], item.get("entity_id")
             if row.domain == "assets":
                 rate = Decimal(preview["rates"][payload["currency"]]["rate"])
+                amount_original = Decimal(str(payload["amount_original"]))
+                amount_base = convert_to_base_amount(amount_original, rate)
+                target_ratio = (
+                    Decimal(str(payload["target_ratio"]))
+                    if payload["type"] == "asset" and payload.get("target_ratio") is not None
+                    else None
+                )
                 if entity_id:
-                    entity = HoldingService.update_holding(session, entity_id, dict(payload), refresh_snapshots=False, prefetched_fx_rate=rate)
+                    entity = existing_by_id[entity_id]
+                    entity.member_id = payload["member_id"]
+                    entity.type = payload["type"]
+                    entity.name = payload["name"].strip()
+                    entity.category_l1_id = payload["category_l1_id"]
+                    entity.category_l2_id = payload["category_l2_id"]
+                    entity.category_l3_id = payload["category_l3_id"]
+                    entity.currency = payload["currency"].upper()
+                    entity.amount_original = amount_original
+                    entity.amount_base = amount_base
+                    entity.target_ratio = target_ratio
                 else:
-                    entity = HoldingService.create_holding(session, dict(payload), source="csv", refresh_snapshots=False, prefetched_fx_rate=rate)
-                after = asset_record(entity)
+                    entity = HoldingItem(
+                        family_id=family.id,
+                        member_id=payload["member_id"],
+                        type=payload["type"],
+                        name=payload["name"].strip(),
+                        category_l1_id=payload["category_l1_id"],
+                        category_l2_id=payload["category_l2_id"],
+                        category_l3_id=payload["category_l3_id"],
+                        currency=payload["currency"].upper(),
+                        amount_original=amount_original,
+                        amount_base=amount_base,
+                        target_ratio=target_ratio,
+                        source="csv",
+                    )
+                    session.add(entity)
+                pending_asset_changes.append((item, entity))
             else:
                 if item.get("rollover"):
                     old = CashflowService.get(session, entity_id)
                     old.effective_to = date.fromisoformat(item["rollover"]["old_effective_to"])
                     session.flush()
-                    session.add(ImportChange(batch_id=row.id, domain=row.domain, entity_id=entity_id, before=item["before"],
-                                             after=serialize_item(old), evidence=item["evidence"]))
+                    pending_changes.append({"batch_id": row.id, "domain": row.domain, "entity_id": entity_id, "before": item["before"],
+                                            "after": serialize_item(old), "evidence": item["evidence"]})
                     entity = CashflowService.save(session, payload, source=row.source)
                     rollovers.append({"previous_id":entity_id,"successor_id":entity.id,**item["rollover"]})
                     item = dict(item, before=None)
                 else:
                     entity = CashflowService.save(session, payload, entity_id, source=row.source)
                 after = serialize_item(entity)
-            session.add(ImportChange(batch_id=row.id, domain=row.domain, entity_id=entity.id, before=item["before"], after=after,
-                                     evidence=item["evidence"]))
-            item["entity_id"] = entity.id
+                pending_changes.append({"batch_id": row.id, "domain": row.domain, "entity_id": entity.id, "before": item["before"],
+                                        "after": after, "evidence": item["evidence"]})
+                item["entity_id"] = entity.id
             inserted += item["action"] == "insert"
             updated += item["action"] == "update"
+        if pending_asset_changes:
+            session.flush()
+            for item, entity in pending_asset_changes:
+                item["entity_id"] = entity.id
+                pending_changes.append({"batch_id": row.id, "domain": row.domain, "entity_id": entity.id,
+                                        "before": item["before"], "after": asset_record(entity), "evidence": item["evidence"]})
+        if pending_changes:
+            session.execute(insert(ImportChange), pending_changes)
+            session.flush()
         if row.domain == "assets" and inserted + updated:
             _record_import_snapshots(session, row.filename or "AI/CSV confirmed update")
         log = _create_import_log(session, family_id=family.id, filename=f"{row.domain}/{row.source}: {row.filename}"[:200],

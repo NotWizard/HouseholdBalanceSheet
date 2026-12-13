@@ -6,11 +6,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from uuid import uuid4
-import httpx
 
 from fastapi import APIRouter, Depends, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -22,14 +22,29 @@ from app.core.response import ok
 from app.models.ai_import import AIProvider, ImportBatch
 from app.models.category import Category
 from app.schemas.ai import ProviderPayload, ProviderTestPayload, SessionKeyPayload
-from app.services.ai_service import call_model, clear_session_key, provider_scope, put_session_key, recognition_schema, take_key, test_image, upstream_error, validate_image, validate_url
+from app.services.ai_service import call_model, clear_session_key, provider_scope, put_session_key, recognition_schema, sniff_image_mime, take_key, test_image, upstream_error, validate_image, validate_url
 from app.services.common import get_default_family
 from app.services.ai_asset_review import prepare_assets, reconciliation_notes
 from app.services.import_batch_service import ImportBatchService, _context, batch_json
 from app.api.v1.imports import _read_upload_within_limit
 
+class _LazyExecutor:
+    """Delay ThreadPoolExecutor creation until first AI recognition request."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._pool: ThreadPoolExecutor | None = None
+
+    def submit(self, fn, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if self._pool is None:
+            with self._lock:
+                if self._pool is None:
+                    self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="homefolio-ai")
+        return self._pool.submit(fn, *args, **kwargs)
+
+
 router = APIRouter()
-_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="homefolio-ai")
+_executor = _LazyExecutor()
 # ponytail: one local recognition at a time; replace with per-ledger workers for a multi-tenant server.
 _recognition_slot = BoundedSemaphore(1)
 
@@ -145,6 +160,8 @@ def discover_models(provider_id: str, db: Session = Depends(get_db)):
         headers = {"x-goog-api-key": key}
     elif row.protocol == "anthropic":
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+    import httpx
+
     try:
         deadline = time.monotonic() + 15
         with httpx.Client(timeout=15, follow_redirects=False) as client:
@@ -256,20 +273,29 @@ async def create_recognition(provider_id: str = Form(...), domain: str = Form(..
     family, member_names, categories, existing = _context(db, domain)
     if any(member not in member_names for member in members):
         raise AppError(4001, "成员不属于当前账本")
-    images, sources, hashes, total = [], [], set(), 0
+    raw_files: list[tuple[str, bytes]] = []
+    total = 0
     for file in files:
         data = await _read_upload_within_limit(file, 10 * 1024 * 1024)
         total += len(data)
         if total > 50 * 1024 * 1024:
             raise AppError(4001, "每批图片合计最多50MB")
-        digest = hashlib.sha256(data).hexdigest()
-        if digest in hashes:
-            continue
-        hashes.add(digest)
-        mime, data = validate_image(data)
-        file_id = str(uuid4())
-        images.append((file_id, mime, data))
-        sources.append({"id": file_id, "name": Path(file.filename or "image").name, "sha256": digest, "retained": retain_images})
+        raw_files.append((Path(file.filename or "image").name, data))
+
+    def _prepare_images() -> tuple[list[tuple[str, str, bytes]], list[dict]]:
+        prepared_images, prepared_sources, seen_hashes = [], [], set()
+        for filename, data in raw_files:
+            digest = hashlib.sha256(data).hexdigest()
+            if digest in seen_hashes:
+                continue
+            seen_hashes.add(digest)
+            mime, checked = validate_image(data)
+            file_id = str(uuid4())
+            prepared_images.append((file_id, mime, checked))
+            prepared_sources.append({"id": file_id, "name": filename, "sha256": digest, "retained": retain_images})
+        return prepared_images, prepared_sources
+
+    images, sources = await run_in_threadpool(_prepare_images) if raw_files else ([], [])
     if not _recognition_slot.acquire(blocking=False):
         raise AppError(4090, "已有识别任务进行中，请完成或取消后再试")
     try:
@@ -278,11 +304,15 @@ async def create_recognition(provider_id: str = Form(...), domain: str = Form(..
         row.status, row.records = "recognizing", []
         row.result = {"sources": sources, "provider": provider.name, "model": provider.model}
         if retain_images:
-            folder = _image_dir(row.id)
-            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-            for file_id, mime, data in images:
-                (folder / file_id).write_bytes(data)
-                (folder / file_id).chmod(0o600)
+            def _write_retained() -> None:
+                folder = _image_dir(row.id)
+                folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+                for file_id, _mime, data in images:
+                    target = folder / file_id
+                    target.write_bytes(data)
+                    target.chmod(0o600)
+
+            await run_in_threadpool(_write_retained)
         context = {"members": {mid: member_names[mid] for mid in members}, "observed_at": observed_at, "domain": domain,
                    "categories": [{"id": item.id, "name": item.name, "direction": getattr(item, "direction", getattr(item, "type", "")),
                                    "level": getattr(item, "level", 1), "parent_id": getattr(item, "parent_id", None)} for item in categories.values()],
@@ -330,7 +360,10 @@ def source_image(batch_id: str, file_id: str, db: Session = Depends(get_db)):
     path = _image_dir(batch_id) / file_id
     if not path.is_file():
         raise AppError(4040, "原图已清除")
-    mime, _ = validate_image(path.read_bytes())
+    with path.open("rb") as fh:
+        mime = sniff_image_mime(fh.read(16))
+    if mime is None:
+        mime, _ = validate_image(path.read_bytes())
     return FileResponse(path, media_type=mime)
 
 

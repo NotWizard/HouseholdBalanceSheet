@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -63,6 +64,47 @@ test('重复触发启动时会复用同一个启动流程，并在后端就绪�
   await firstBootstrap;
 
   assert.deepEqual(events, ['loading', 'focus', 'app:http://127.0.0.1:62166/']);
+});
+
+test('加载页的阶段更新尚未完成时，后端就绪后仍会进入主界面', async () => {
+  const { createBootstrapController } = await import('../src/bootstrap-controller.ts');
+  const loading = createDeferred<void>();
+  const backendStarted = createDeferred<void>();
+  const stageUpdate = createDeferred<void>();
+  const events: string[] = [];
+
+  const controller = createBootstrapController({
+    ensureWindow() {
+      return {
+        showLoading: () => loading.promise,
+        async showApp(url) {
+          events.push(url);
+        },
+        async showError(message) {
+          assert.fail(message);
+        },
+        focus() {},
+        setStartupStage(title) {
+          events.push(title);
+          return stageUpdate.promise;
+        },
+      };
+    },
+    async startBackend() {
+      backendStarted.resolve();
+      return { appUrl: 'http://127.0.0.1:41001/' };
+    },
+  });
+
+  const bootstrap = controller.bootstrap();
+  await backendStarted.promise;
+  assert.deepEqual(events, []);
+  loading.resolve();
+  await setImmediate();
+
+  assert.deepEqual(events, ['正在等待本地服务就绪', 'http://127.0.0.1:41001/']);
+  stageUpdate.reject(new Error('加载页已被替换'));
+  await bootstrap;
 });
 
 test('启动失败后会在同一个窗口里显示错误页，不会额外留下第二个窗口', async () => {

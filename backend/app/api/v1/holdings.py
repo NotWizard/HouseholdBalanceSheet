@@ -63,7 +63,6 @@ def bulk_update_target_ratio(payload: HoldingBulkUpdateTargetRatio, db: Session 
 def create_holding(payload: HoldingCreate, db: Session = Depends(get_db)):
     row = HoldingService.create_holding(db, payload.model_dump())
     db.commit()
-    db.refresh(row)
     return ok(_serialize(row))
 
 
@@ -71,7 +70,6 @@ def create_holding(payload: HoldingCreate, db: Session = Depends(get_db)):
 def update_holding(holding_id: int, payload: HoldingUpdate, db: Session = Depends(get_db)):
     row = HoldingService.update_holding(db, holding_id, payload.model_dump())
     db.commit()
-    db.refresh(row)
     return ok(_serialize(row))
 
 

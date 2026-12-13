@@ -220,6 +220,14 @@ class MigrationService:
                 },
             }
 
+            export_batches = list(session.scalars(select(ImportBatch).where(ImportBatch.family_id == family.id)))
+            changes_by_batch: dict[str, list[dict]] = {}
+            if export_batches:
+                batch_ids = [b.id for b in export_batches]
+                for change in session.scalars(select(ImportChange).where(ImportChange.batch_id.in_(batch_ids))):
+                    changes_by_batch.setdefault(change.batch_id, []).append(
+                        {"domain": change.domain, "entity_id": change.entity_id, "before": change.before, "after": change.after, "evidence": change.evidence}
+                    )
             extra_data = {
                 "cashflow_categories": [{"id": row.id, "direction": row.direction, "name": row.name, "active": row.active}
                                         for row in session.scalars(select(CashflowCategory).where(CashflowCategory.family_id == family.id))],
@@ -227,9 +235,8 @@ class MigrationService:
                 "ai_settings": [{key: getattr(row, key) for key in ProviderPayload.model_fields}
                                 for row in session.scalars(select(AIProvider).where(AIProvider.family_id == family.id))] if include_ai_settings else [],
                 "import_audit": ({"batch": {key: getattr(row, key) for key in ("id", "domain", "source", "status", "filename", "revision", "records", "preview", "result", "error", "idempotency_key", "created_at", "updated_at")},
-                                  "changes": [{"domain": change.domain, "entity_id": change.entity_id, "before": change.before, "after": change.after, "evidence": change.evidence}
-                                              for change in session.scalars(select(ImportChange).where(ImportChange.batch_id == row.id))]}
-                                 for row in session.scalars(select(ImportBatch).where(ImportBatch.family_id == family.id))),
+                                  "changes": changes_by_batch.get(row.id, [])}
+                                 for row in export_batches),
             }
             for domain_name, file_name, file_format in DOMAIN_SPECS[5:]:
                 path = export_dir / file_name

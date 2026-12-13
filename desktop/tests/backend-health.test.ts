@@ -89,6 +89,7 @@ test('健康探测会把无效 payload 分类为 invalid_payload', async () => {
 test('等待后端就绪超时时会带上最后一次失败分类', async () => {
   const module = await import('../src/backend-health.ts');
   const attempts: number[] = [];
+  const waits: number[] = [];
 
   await assert.rejects(
     module.waitForBackendReadyWithHealthCheck({
@@ -98,7 +99,7 @@ test('等待后端就绪超时时会带上最后一次失败分类', async () =>
       requestTimeoutMs: 100,
       isProcessExited: () => false,
       getExitCode: () => null,
-      sleep: async () => undefined,
+      sleep: async (ms) => { waits.push(ms); },
       fetchImpl: async () => {
         attempts.push(1);
         return {
@@ -112,6 +113,35 @@ test('等待后端就绪超时时会带上最后一次失败分类', async () =>
   );
 
   assert.equal(attempts.length, 2);
+  assert.deepEqual(waits, [0]);
+});
+
+test('等待后端就绪时会先按快速间隔探测，再回到固定间隔', async () => {
+  const { waitForBackendReadyWithHealthCheck } = await import('../src/backend-health.ts');
+  const waits: number[] = [];
+  let probes = 0;
+
+  await waitForBackendReadyWithHealthCheck({
+    healthUrl: 'http://127.0.0.1:41001/health',
+    attempts: 10,
+    pollIntervalMs: 150,
+    pollScheduleMs: [20, 20, 30, 40, 60, 100],
+    requestTimeoutMs: 100,
+    isProcessExited: () => false,
+    getExitCode: () => null,
+    sleep: async (ms) => { waits.push(ms); },
+    fetchImpl: async () => {
+      const ready = ++probes === 9;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ status: ready ? 'ok' : 'starting' }),
+      };
+    },
+  });
+
+  assert.equal(probes, 9);
+  assert.deepEqual(waits, [20, 20, 30, 40, 60, 100, 150, 150]);
 });
 
 test('健康探测会校验 app_name，防止端口被其他服务抢占后误判就绪', async () => {

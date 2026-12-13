@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -39,6 +40,7 @@ import {
   UPDATE_IPC_CHANNELS,
   createUpdateController,
 } from './update-controller.js';
+import type { UpdateState } from './update-workflow.js';
 import { createFileLogger, type FileLogger } from './file-logger.js';
 import { createAIKeyVault, resolveLegacyUserData } from './ai-key-vault.js';
 
@@ -58,6 +60,7 @@ const aiKeyVault = createAIKeyVault(join(app.getPath('userData'), 'ai-secrets.js
 // 冷启动慢盘场景下 PyInstaller 解压 + Python import 可能 >15s；放宽到 45s 减少误判。
 const BACKEND_READY_TIMEOUT_MS = 45_000;
 const BACKEND_READY_POLL_INTERVAL_MS = 150;
+const BACKEND_READY_POLL_SCHEDULE_MS = [20, 20, 30, 40, 60, 100];
 const BACKEND_HEALTH_REQUEST_TIMEOUT_MS = 1_500;
 // before-quit 阶段 SIGTERM 后再等的宽限期，超过则强制 SIGKILL 兜底，防止 PyInstaller 二进制忽略信号变僵尸。
 const BACKEND_KILL_GRACE_MS = 4_000;
@@ -85,6 +88,8 @@ const updateController = createUpdateController({
     app.quit();
   },
 });
+const updateStartupAbort = new AbortController();
+let updateStartup: Promise<void> | undefined;
 
 function createPageUrl(content: string): string {
   return `data:text/html;charset=UTF-8,${encodeURIComponent(content)}`;
@@ -203,14 +208,17 @@ async function waitForBackendReady(
   processRef: BackendProcess
 ): Promise<void> {
   const healthUrl = `${buildAppUrl(port)}/health`;
+  const scheduledWaitMs = BACKEND_READY_POLL_SCHEDULE_MS.reduce((total, interval) => total + interval, 0);
+  // 探测间的累计等待保留原有预算，首次探测立即执行。
   const attempts = Math.ceil(
-    BACKEND_READY_TIMEOUT_MS / BACKEND_READY_POLL_INTERVAL_MS
-  );
+    (BACKEND_READY_TIMEOUT_MS - scheduledWaitMs) / BACKEND_READY_POLL_INTERVAL_MS
+  ) + BACKEND_READY_POLL_SCHEDULE_MS.length + 1;
 
   await waitForBackendReadyWithHealthCheck({
     healthUrl,
     attempts,
     pollIntervalMs: BACKEND_READY_POLL_INTERVAL_MS,
+    pollScheduleMs: BACKEND_READY_POLL_SCHEDULE_MS,
     requestTimeoutMs: BACKEND_HEALTH_REQUEST_TIMEOUT_MS,
     isProcessExited: () => processRef.exitCode !== null,
     getExitCode: () => processRef.exitCode,
@@ -310,11 +318,18 @@ function wireContentSecurityPolicy(): void {
     "frame-ancestors 'none'",
   ].join('; ');
 
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    const responseHeaders = { ...(details.responseHeaders ?? {}) };
-    responseHeaders['Content-Security-Policy'] = [csp];
-    callback({ responseHeaders });
-  });
+  session.defaultSession.webRequest.onHeadersReceived(
+    {
+      // 保留 data: 启动页和错误页原有的 CSP。
+      urls: ['http://127.0.0.1:*/*', 'http://localhost:*/*', 'file://*/*', 'data:*'],
+      types: ['mainFrame', 'subFrame'],
+    },
+    (details, callback) => {
+      const responseHeaders = { ...(details.responseHeaders ?? {}) };
+      responseHeaders['Content-Security-Policy'] = [csp];
+      callback({ responseHeaders });
+    }
+  );
 }
 
 function wireWindowDiagnostics(window: BrowserWindow): void {
@@ -564,6 +579,12 @@ function wirePowerMonitor(): void {
   });
 }
 
+async function runUpdateAction(action: () => Promise<UpdateState>): Promise<UpdateState> {
+  // 先恢复持久化状态并清理旧下载，再处理用户触发的更新操作。
+  await updateStartup;
+  return updateStartupAbort.signal.aborted ? updateController.getState() : action();
+}
+
 ipcMain.handle('hbs:retry-bootstrap', async () => {
   backendController.stopAndResetPort();
   await bootstrap();
@@ -596,11 +617,15 @@ ipcMain.handle('hbs:ai:key', async (event, operation: string, providerId: string
   return { authorized: true };
 });
 ipcMain.handle(UPDATE_IPC_CHANNELS.getState, async () => updateController.getState());
-ipcMain.handle(UPDATE_IPC_CHANNELS.check, async () =>
-  updateController.checkForUpdates({ manual: true })
+ipcMain.handle(UPDATE_IPC_CHANNELS.check, () =>
+  runUpdateAction(() => updateController.checkForUpdates({ manual: true }))
 );
-ipcMain.handle(UPDATE_IPC_CHANNELS.download, async () => updateController.downloadUpdate());
-ipcMain.handle(UPDATE_IPC_CHANNELS.install, async () => updateController.installUpdate());
+ipcMain.handle(UPDATE_IPC_CHANNELS.download, () =>
+  runUpdateAction(() => updateController.downloadUpdate())
+);
+ipcMain.handle(UPDATE_IPC_CHANNELS.install, () =>
+  runUpdateAction(() => updateController.installUpdate())
+);
 
 updateController.subscribe(() => {
   broadcastUpdateState();
@@ -609,7 +634,7 @@ updateController.subscribe(() => {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.whenReady().then(async () => {
+  updateStartup = app.whenReady().then(async () => {
     if (process.env.HBS_DESKTOP_USER_DATA_DIR) app.setAppLogsPath(join(preservedUserData, 'logs'));
     // app.getPath('logs') 只有在 ready 之后才可调用，在这里初始化 file logger，
     // 让随后的 wireWindowDiagnostics console-message 转发能落盘。
@@ -623,12 +648,17 @@ if (!app.requestSingleInstanceLock()) {
     wireNavigationGuards();
     wireContentSecurityPolicy();
     wirePowerMonitor();
-    const updateStartup = updateController.start().catch((error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`[hbs-update] ${message}\n`);
-    });
     await bootstrap();
-    await updateStartup;
+    try {
+      await delay(5_000, undefined, { ref: false, signal: updateStartupAbort.signal });
+      await updateController.start();
+      if (updateStartupAbort.signal.aborted) updateController.stop();
+    } catch (error) {
+      if (!updateStartupAbort.signal.aborted) {
+        const message = error instanceof Error ? error.message : String(error);
+        process.stderr.write(`[hbs-update] ${message}\n`);
+      }
+    }
   });
 
   app.on('second-instance', async () => {
@@ -657,6 +687,7 @@ app.on('activate', async () => {
 let backendShutdownComplete = false;
 
 app.on('before-quit', (event) => {
+  updateStartupAbort.abort();
   updateController.stop();
   if (backendShutdownComplete) {
     return;

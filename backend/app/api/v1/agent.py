@@ -121,9 +121,20 @@ def _summary(db, member_id):
     for currency, (assets, liabilities) in sorted(sums.items()):
         # Base totals are the persisted valuations used by the app. Quote metadata
         # describes the latest available reference, not a fresh online conversion.
-        rate = db.scalar(select(FxRateDaily).where(FxRateDaily.base_currency == base,
-                         FxRateDaily.quote_currency == currency, FxRateDaily.rate_date <= today)
-                         .order_by(FxRateDaily.rate_date.desc()).limit(1))
+        rate = (
+            None
+            if currency == base
+            else db.scalar(
+                select(FxRateDaily)
+                .where(
+                    FxRateDaily.base_currency == base,
+                    FxRateDaily.quote_currency == currency,
+                    FxRateDaily.rate_date <= today,
+                )
+                .order_by(FxRateDaily.rate_date.desc())
+                .limit(1)
+            )
+        )
         currencies.append({"currency":currency, "assets":str(assets), "liabilities":str(liabilities),
                            "net":str(assets-liabilities), "rate": "1" if currency == base else str(rate.rate) if rate else None,
                            "rate_date":today if currency == base else rate.rate_date if rate else None,
@@ -248,6 +259,10 @@ async def call(name: str, request: Request, db: Session = Depends(get_db)):
         # Locations only; never reflect tokens, raw evidence or source text.
         fields = ["/".join(map(str,e["loc"]))[:100] for e in error.errors(include_input=False,include_context=False)[:3]]
         raise HTTPException(422, "Agent 参数不符合契约，请检查："+", ".join(fields)) from error
-    data = await run_in_threadpool(_dispatch, db, name, args, grant, family)
-    grants.mark_used(family.ledger_instance_uuid, grant["id"])
+    def _run_and_mark():
+        result_data = _dispatch(db, name, args, grant, family)
+        grants.mark_used(family.ledger_instance_uuid, grant["id"])
+        return result_data
+
+    data = await run_in_threadpool(_run_and_mark)
     return ok(data)

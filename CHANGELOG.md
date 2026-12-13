@@ -8,6 +8,9 @@
 
 ### Changed
 
+- 全面优化后端与桌面端运行性能：启用基于 `orjson` 的快速 JSON 序列化、SQLite 复合索引迁移（`20261213_000001`）与已到头库的零 Alembic 启动快路径，以及按需延迟加载非首屏重模块；采用 `math.sumprod` 与覆盖索引版本键缓存加速趋势与相关性分析接口，优化大批量 CSV 导入提交与现金流/汇率查询热路径；桌面端消除冗余启动 IPC、改为快速自适应健康探测、将 CSP 响应头拦截收窄至文档/子框架、延后自动更新检查并为系统加密密钥库增加密文级解密缓存。后端 API 契约与前端代码完全兼容。
+- Optimize backend and desktop runtime performance without changing API contracts or frontend code: adopt `orjson`-backed JSON serialization, add SQLite composite indexes (`20261213_000001`) with a zero-Alembic schema fast path when already at head, and lazy-load heavy optional modules; accelerate correlation and trend analytics via `math.sumprod`, covering-index cache keys, and pre-serialized responses; streamline bulk CSV batch commits and hot cash-flow/FX queries; in Electron desktop, remove redundant pre-navigation IPC, use adaptive fast health polling, restrict CSP header interception to main/sub frames, defer updater startup until after bootstrap, and cache decrypted AI vault entries by ciphertext.
+
 - 「设置 → 连接 Agent」自动准备本机接入，可一键复制 MCP 与全部官方 Skills 的安装指令、原地切换权限，并分别查看本机检测与外部调用记录。常用提问可直接复制，手动配置和独立授权收在折叠区。交互遵循 Modern Web Guidance 1.0.4（Accordion、Tabs、Copy button、Dialog、Forms）。
 - Prepare local access automatically in Settings → Connect Agent. Copy one prompt for MCP and all official Skills, change scope in place, and see local health separately from external calls. Ready-to-copy prompts stay visible, with manual configuration and separate grants in disclosures. Follows Modern Web Guidance 1.0.4 (Accordion, Tabs, Copy button, Dialog, Forms).
 

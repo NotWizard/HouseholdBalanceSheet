@@ -38,9 +38,16 @@ class CategoryService:
 
     @staticmethod
     def resolve_path(session: Session, l1_id: int, l2_id: int, l3_id: int, ctype: str) -> tuple[Category, Category, Category]:
-        l1 = session.get(Category, l1_id)
-        l2 = session.get(Category, l2_id)
-        l3 = session.get(Category, l3_id)
+        cache: dict[int, Category] = session.info.setdefault("_category_by_id", {})
+        needed = {l1_id, l2_id, l3_id}
+        missing = [cid for cid in needed if cid not in cache]
+        if missing:
+            for row in session.scalars(select(Category).where(Category.id.in_(missing))):
+                cache[row.id] = row
+
+        l1 = cache.get(l1_id)
+        l2 = cache.get(l2_id)
+        l3 = cache.get(l3_id)
 
         if not l1 or not l2 or not l3:
             raise ValueError("分类不存在")

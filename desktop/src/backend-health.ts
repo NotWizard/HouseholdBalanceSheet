@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 export type HealthResponseLike = {
   ok: boolean;
   status: number;
@@ -22,6 +24,7 @@ export type WaitForBackendReadyOptions = {
   healthUrl: string;
   attempts: number;
   pollIntervalMs: number;
+  pollScheduleMs?: readonly number[];
   requestTimeoutMs: number;
   isProcessExited: () => boolean;
   getExitCode: () => number | null;
@@ -135,7 +138,7 @@ export function formatBackendHealthFailure(result: BackendHealthProbeResult): st
 export async function waitForBackendReadyWithHealthCheck(
   options: WaitForBackendReadyOptions
 ): Promise<void> {
-  const sleep = options.sleep ?? ((ms: number) => import('node:timers/promises').then((m) => m.setTimeout(ms)));
+  const sleep = options.sleep ?? delay;
   let lastFailure: BackendHealthProbeResult = { kind: 'connection_refused' };
 
   for (let attempt = 0; attempt < options.attempts; attempt += 1) {
@@ -157,7 +160,7 @@ export async function waitForBackendReadyWithHealthCheck(
     lastFailure = result;
 
     if (attempt < options.attempts - 1) {
-      await sleep(options.pollIntervalMs);
+      await sleep(options.pollScheduleMs?.[attempt] ?? options.pollIntervalMs);
     }
   }
 

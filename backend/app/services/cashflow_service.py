@@ -23,10 +23,17 @@ ANNUAL_COUNTS = {"day": Decimal(365), "week": Decimal(52), "month": Decimal(12),
 
 
 def serialize_item(row: CashflowItem) -> dict:
-    return {key: (getattr(row, key).isoformat() if isinstance(getattr(row, key), date)
-                  else format(getattr(row, key).normalize(), "f") if isinstance(getattr(row, key), Decimal) else getattr(row, key))
-            for key in ["id", "member_id", "category_id", "direction", "name", "currency", "amount_original",
-                        "frequency_unit", "interval", "effective_from", "effective_to", "one_off_date", "status", "note", "source", "updated_at"]}
+    out: dict = {}
+    for key in ("id", "member_id", "category_id", "direction", "name", "currency", "amount_original",
+                "frequency_unit", "interval", "effective_from", "effective_to", "one_off_date", "status", "note", "source", "updated_at"):
+        val = getattr(row, key)
+        if isinstance(val, date):
+            out[key] = val.isoformat()
+        elif isinstance(val, Decimal):
+            out[key] = format(val.normalize(), "f")
+        else:
+            out[key] = val
+    return out
 
 
 class CashflowService:
@@ -88,27 +95,72 @@ class CashflowService:
             raise AppError(4001, "成员不属于当前账本")
         selected = set(member_ids or members)
         on = as_of or business_today(session)
-        base = SettingsService.get_settings(session).base_currency
+        base = SettingsService.get_settings(session).base_currency.upper()
         divisor = Decimal(12 if grain == "month" else 52)
         income = expense = Decimal(0)
         rows, one_off, missing = [], [], []
-        rates = {}
+        rates: dict[str, dict] = {}
+        rate_decimals: dict[str, Decimal] = {}
         categories = {row.id: row.name for row in CashflowService.categories(session)}
-        for row in CashflowService.items(session):
-            if row.member_id not in selected or row.status != "active":
-                continue
+        breakdown: dict[tuple[str, str], Decimal] = {}
+        member_totals = {mid: {"member_id": mid, "name": members[mid], "income": Decimal(0), "expense": Decimal(0)} for mid in selected}
+
+        active_items = (
+            list(
+                session.scalars(
+                    select(CashflowItem)
+                    .where(
+                        CashflowItem.family_id == family.id,
+                        CashflowItem.status == "active",
+                        CashflowItem.member_id.in_(selected),
+                    )
+                    .order_by(CashflowItem.updated_at.desc(), CashflowItem.id.desc())
+                )
+            )
+            if selected
+            else []
+        )
+
+        for row in active_items:
             if (row.effective_from and row.effective_from > on) or (row.effective_to and row.effective_to < on):
                 continue
             if row.frequency_unit == "once":
                 one_off.append(serialize_item(row))
                 continue
+            cur = row.currency.upper()
             try:
-                if row.currency not in rates:
-                    rate, estimated = FXService.resolve_rate(session, row.currency, base, on, allow_refresh=False)
-                    rate_row = session.scalar(select(FxRateDaily).where(FxRateDaily.base_currency == base, FxRateDaily.quote_currency == row.currency,
-                                                                        FxRateDaily.rate_date <= on).order_by(FxRateDaily.rate_date.desc()).limit(1))
-                    rates[row.currency] = {"rate": str(rate), "estimated": estimated, "date": rate_row.rate_date.isoformat() if rate_row else on.isoformat(), "provider": rate_row.provider if rate_row else "identity"}
-                rate = Decimal(rates[row.currency]["rate"])
+                if cur not in rates:
+                    if cur == base:
+                        rate_decimals[cur] = Decimal("1")
+                        rates[cur] = {"rate": "1", "estimated": False, "date": on.isoformat(), "provider": "identity"}
+                    else:
+                        rate_row = session.scalar(
+                            select(FxRateDaily)
+                            .where(
+                                FxRateDaily.base_currency == base,
+                                FxRateDaily.quote_currency == cur,
+                                FxRateDaily.rate_date <= on,
+                            )
+                            .order_by(FxRateDaily.rate_date.desc())
+                            .limit(1)
+                        )
+                        if rate_row is None:
+                            rate, estimated = FXService.resolve_rate_for_pair(
+                                session, quote_currency=cur, base_currency=base, as_of=on, allow_refresh=False
+                            )
+                            rate_decimals[cur] = rate
+                            rates[cur] = {"rate": str(rate), "estimated": estimated, "date": on.isoformat(), "provider": "identity"}
+                        else:
+                            rate_val = Decimal(str(rate_row.rate))
+                            estimated = bool(rate_row.is_estimated or rate_row.rate_date < on)
+                            rate_decimals[cur] = rate_val
+                            rates[cur] = {
+                                "rate": str(rate_val),
+                                "estimated": estimated,
+                                "date": rate_row.rate_date.isoformat(),
+                                "provider": rate_row.provider,
+                            }
+                rate = rate_decimals[cur]
             except AppError:
                 missing.append(serialize_item(row))
                 continue
@@ -117,15 +169,12 @@ class CashflowService:
                 income += value
             else:
                 expense += value
+            cat_name = categories[row.category_id]
+            breakdown[(row.direction, cat_name)] = breakdown.get((row.direction, cat_name), Decimal(0)) + value
+            member_totals[row.member_id][row.direction] += value
             rows.append({**serialize_item(row), "normalized_amount": str(value), "member_name": members[row.member_id],
-                         "category_name": categories[row.category_id]})
+                         "category_name": cat_name})
         balance = income - expense
-        breakdown = {}
-        member_totals = {mid: {"member_id": mid, "name": members[mid], "income": Decimal(0), "expense": Decimal(0)} for mid in selected}
-        for row in rows:
-            key = (row["direction"], row["category_name"])
-            breakdown[key] = breakdown.get(key, Decimal(0)) + Decimal(row["normalized_amount"])
-            member_totals[row["member_id"]][row["direction"]] += Decimal(row["normalized_amount"])
         return {"base_currency": base, "grain": grain, "as_of": on.isoformat(), "rates": rates,
                 "income": str(income), "expense": str(expense), "balance": str(balance),
                 "surplus_rate": str(balance / income * 100) if income else None,

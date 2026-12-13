@@ -4,6 +4,7 @@ from io import StringIO
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Form, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -70,10 +71,16 @@ def create(payload: BatchPayload, db: Session = Depends(get_db)):
 @router.post("/csv")
 async def upload_csv(file: UploadFile, domain: str = Form("assets"), db: Session = Depends(get_db)):
     content = await _read_upload_within_limit(file, MAX_CSV_UPLOAD_BYTES)
-    row = ImportBatchService.create(db, domain, "csv", ImportBatchService.csv_records(content), file.filename or "import.csv")
-    ImportBatchService.preview_batch(db, row)
-    db.commit()
-    return ok(batch_json(row))
+    filename = file.filename or "import.csv"
+
+    def _process() -> dict:
+        records = ImportBatchService.csv_records(content)
+        row = ImportBatchService.create(db, domain, "csv", records, filename)
+        ImportBatchService.preview_batch(db, row)
+        db.commit()
+        return batch_json(row)
+
+    return ok(await run_in_threadpool(_process))
 
 
 @router.get("/{batch_id}")
@@ -122,7 +129,8 @@ def csv_content(row: ImportBatch, db: Session, indexes: list[int] | None = None)
         raise AppError(4001, "请先预检")
     if row.domain == "assets" and row.source in ("ai","agent") and row.status != "committed" and row.preview.get("asset_review_version") != 1:
         raise AppError(4090, "请重新预检，确认资产覆盖范围后再导出")
-    selected = [item for item in row.preview["rows"] if item["action"] in ("insert", "update", "unchanged") and (indexes is None or item["index"] in indexes)]
+    indexes_set = set(indexes) if indexes is not None else None
+    selected = [item for item in row.preview["rows"] if item["action"] in ("insert", "update", "unchanged") and (indexes_set is None or item["index"] in indexes_set)]
     if any(item.get("rollover") for item in selected):
         raise AppError(4001, "未来生效的替换计划包含两个关联动作，请在应用中确认，不能简化为单行 CSV")
     if row.domain == "assets" and row.source in ("ai","agent"):

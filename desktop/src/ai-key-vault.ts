@@ -8,22 +8,41 @@ type Encryption = {
   getSelectedStorageBackend?: () => string;
 };
 
+type StoredKey = { key: string; scope: string };
+
 export function createAIKeyVault(path: string, encryption: Encryption) {
-  const memory = new Map<string, { key: string; scope: string }>();
+  const memory = new Map<string, StoredKey>();
+  const decryptedCache = new Map<string, StoredKey>();
+  let lastDiskContents: string | undefined;
   const validateId = (id: string) => {
     if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error('AI配置ID无效');
   };
   const read = (): Record<string, string> => {
-    if (!existsSync(path)) return {};
-    try { return JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>; }
-    catch { throw new Error('密钥存储文件损坏，请重新配置'); }
+    try {
+      const contents = existsSync(path) ? readFileSync(path, 'utf8') : '{}';
+      const data = JSON.parse(contents) as Record<string, string>;
+      if (contents !== lastDiskContents) {
+        decryptedCache.clear();
+        lastDiskContents = contents;
+      }
+      return data;
+    } catch {
+      decryptedCache.clear();
+      throw new Error('密钥存储文件损坏，请重新配置');
+    }
   };
   const write = (data: Record<string, string>) => {
+    const contents = JSON.stringify(data);
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    writeFileSync(`${path}.tmp`, JSON.stringify(data), { mode: 0o600 });
+    writeFileSync(`${path}.tmp`, contents, { mode: 0o600 });
     renameSync(`${path}.tmp`, path);
+    lastDiskContents = contents;
   };
-  const encrypted = () => encryption.isEncryptionAvailable() && encryption.getSelectedStorageBackend?.() !== 'basic_text';
+  const encrypted = () => {
+    const available = encryption.isEncryptionAvailable() && encryption.getSelectedStorageBackend?.() !== 'basic_text';
+    if (!available) decryptedCache.clear();
+    return available;
+  };
   return {
     save(id: string, key: string, scope: string) {
       validateId(id);
@@ -33,8 +52,10 @@ export function createAIKeyVault(path: string, encryption: Encryption) {
         return { configured: true, storage: 'session' };
       }
       const data = read();
+      const previousCipher = data[id];
       data[id] = encryption.encryptString(JSON.stringify({ key: key.trim(), scope })).toString('base64');
       write(data);
+      decryptedCache.delete(previousCipher);
       memory.delete(id);
       return { configured: true, storage: 'encrypted' };
     },
@@ -47,9 +68,18 @@ export function createAIKeyVault(path: string, encryption: Encryption) {
       }
       const cipher = read()[id];
       if (!cipher || !encrypted()) throw new Error('未保存可用密钥，请重新填写');
-      let stored: { key: string; scope: string };
-      try { stored = JSON.parse(encryption.decryptString(Buffer.from(cipher, 'base64'))) as { key: string; scope: string }; }
-      catch { throw new Error('保存的密钥不可解密，请重新填写'); }
+      let stored = decryptedCache.get(cipher);
+      if (!stored) {
+        try {
+          stored = JSON.parse(encryption.decryptString(Buffer.from(cipher, 'base64'))) as StoredKey;
+        } catch {
+          throw new Error('保存的密钥不可解密，请重新填写');
+        }
+        if (typeof stored?.key !== 'string' || typeof stored.scope !== 'string') {
+          throw new Error('保存的密钥不可解密，请重新填写');
+        }
+        decryptedCache.set(cipher, stored);
+      }
       if (stored.scope !== scope) throw new Error('服务地址/协议已变化，请重新填写密钥');
       return stored.key;
     },
@@ -61,9 +91,11 @@ export function createAIKeyVault(path: string, encryption: Encryption) {
     remove(id: string) {
       validateId(id);
       const data = read();
+      const cipher = data[id];
       delete data[id];
-      memory.delete(id);
       write(data);
+      decryptedCache.delete(cipher);
+      memory.delete(id);
       return { configured: false };
     },
   };
